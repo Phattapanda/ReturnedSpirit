@@ -1,5 +1,5 @@
 import React from "react";
-import { View, StyleSheet } from "react-native";
+import { View, StyleSheet, Image as NativeImage } from "react-native";
 import type { ImageSourcePropType, StyleProp, ViewStyle } from "react-native";
 import { Image } from "expo-image";
 
@@ -21,7 +21,7 @@ export default function SceneBackground({ source, topOffset = 0, style }: Props)
       pointerEvents="none"
     >
       <Image
-        source={source}
+        source={NativeImage.resolveAssetSource(source)}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         contentPosition="top center"

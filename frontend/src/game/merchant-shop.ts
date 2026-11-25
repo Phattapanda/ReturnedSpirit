@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { loadCurrencyCopper, saveCurrencyCopper, spendCurrencyCopper } from "@/src/game/currency-system";
-import { loadGuestState } from "@/src/game/guest-system";
+import { GUEST_STATE_KEY, loadGuestState } from "@/src/game/guest-system";
 import {
   DEFAULT_BAG,
   ITEM_CATALOG,
@@ -153,6 +153,28 @@ export type MerchantPurchaseResult =
   | { ok: false; reason: "sold_out" | "not_offered" | "already_owned" | "bag_locked" | "bag_full" | "kitchen_full" | "insufficient_copper" | "storage_error" };
 
 let purchaseQueue: Promise<void> = Promise.resolve();
+
+export const MERCHANT_REFRESH_FAVOR_COST = 3;
+export function refreshMerchantStock(): Promise<{ ok: boolean; shop: MerchantShopState; favor: number }> {
+  const operation = purchaseQueue.then(async () => {
+    const shop = await prepareMerchantShop();
+    const guest = await loadGuestState();
+    const favor = guest.favors.merchant ?? 0;
+    if (favor < MERCHANT_REFRESH_FAVOR_COST) return { ok: false, shop, favor };
+    const nextFavor = favor - MERCHANT_REFRESH_FAVOR_COST;
+    const fixed: MerchantStockId[] = shop.stockIds.includes("bag2") ? ["bag2"] : [];
+    const excluded = [...shop.stockIds, ...Object.keys(shop.purchasedOnce) as MerchantStockId[]];
+    const next = { ...shop, stockIds: [...fixed, ...rollStock(merchantOfferCount(nextFavor) - fixed.length, Math.random, [], excluded)] };
+    // Keep purchase limits and once-per-run items intact when changing the selection.
+    await AsyncStorage.multiSet([
+      [MERCHANT_SHOP_KEY, JSON.stringify(next)],
+      [GUEST_STATE_KEY, JSON.stringify({ ...guest, favors: { ...guest.favors, merchant: nextFavor } })],
+    ]);
+    return { ok: true, shop: next, favor: nextFavor };
+  });
+  purchaseQueue = operation.then(() => undefined, () => undefined);
+  return operation;
+}
 
 export function purchaseMerchantItem(stockId: MerchantStockId): Promise<MerchantPurchaseResult> {
   const operation = purchaseQueue.then(async (): Promise<MerchantPurchaseResult> => {

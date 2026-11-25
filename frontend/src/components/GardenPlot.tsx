@@ -78,6 +78,7 @@ export type GardenPlotProps = {
   onHarvest: () => void;
   onCropTap: () => void;
   onSpendStamina: (baseCost: number) => Promise<boolean>;
+  onSpendWater?: () => Promise<string | null>;
   onHarvestStored?: (item: BagItem) => void;
   onActionSuccess?: () => void;
   onLockedAction?: () => void;
@@ -206,6 +207,7 @@ export default function GardenPlot(props: GardenPlotProps) {
     onHarvest,
     onCropTap,
     onSpendStamina,
+    onSpendWater,
     onHarvestStored,
     onActionSuccess,
     onLockedAction,
@@ -322,7 +324,9 @@ export default function GardenPlot(props: GardenPlotProps) {
     if (secondData.wateredToday) { showPlayerThought('"Already watered today."'); return; }
     setSecondBusy(true);
     try {
-      if (!(await onSpendStamina(actionCosts.water))) { showPlayerThought('"Not enough stamina."'); return; }
+      if (!onSpendWater) return;
+      const waterError = await onSpendWater();
+      if (waterError) { showPlayerThought(waterError); return; }
       await persistSecond({ ...secondData, wateredToday: true });
       onActionSuccess?.();
       refreshGarden();

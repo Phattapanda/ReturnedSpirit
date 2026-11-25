@@ -166,7 +166,7 @@ export default function CoachmanEscortScreen() {
       const avatarId = normalizePlayerAvatarId(rawAvatar[1]);
       const savedStamina = rawStamina[1] === null ? loadedStats.maximumStamina : Number(rawStamina[1]);
       const expression = getDialogExpressionForStamina(Number.isFinite(savedStamina) ? Math.max(0, savedStamina) : loadedStats.maximumStamina);
-      setPlayerPortrait(getPlayerDialogCharacter(avatarId, expression, require("../assets/images/avatar1_normal.png")));
+      setPlayerPortrait(getPlayerDialogCharacter(avatarId, expression, require("../assets/images/avatar1_normal.png"), loadedStats.level));
       setPlayerScale(getPlayerDialogScale(avatarId, expression));
       setPlayerAspectRatio(getPlayerDialogAspectRatio(avatarId));
       setCombatBag(rawBag[1] ? normalizePlayerBagData(JSON.parse(rawBag[1])) : DEFAULT_BAG);

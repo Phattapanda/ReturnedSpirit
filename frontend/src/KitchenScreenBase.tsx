@@ -1,6 +1,8 @@
+import type { ScrollViewInstance, ViewInstance } from "react-native";
 import ItemGradeBadge from "@/src/components/item-grade-badge";
 import { loadWaterStorage, consumeStoredWater } from "@/src/game/water-storage";
 import WaterLocationHeading from "@/src/components/water-location-heading";
+import { getKitchenTableStackLimit, useMagicalPaint } from "@/src/game/magical-paint";
 import React, { useState, useRef, useEffect } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
 import { UI_NOTIFICATION_DURATION_MS } from "@/src/ui/timings";
@@ -48,7 +50,7 @@ import { subscribeKitchenPlayerThought } from "@/src/game/kitchen-runtime-contex
 import {
   PLAYER_BAG_KEY, DEFAULT_BAG, KITCHEN_TABLE_KEY, ITEM_ATTRIBUTE, ITEM_CATALOG,
   CONSUMABLE_CATEGORY,
-  applyLifeRecovery, applyStaminaRecovery, canConsumeForStamina, canStack, getContainerStackLimit,
+  applyLifeRecovery, applyStaminaRecovery, canConsumeForStamina, canStack, getContainerStackLimit, isKitchenCrate,
   getGrantedStatusEffectId, hasItemAttribute, isConsumable, isEdible,
   getItemDurability, isItemDiscardable,
   getConsumableCategory,
@@ -149,11 +151,12 @@ import {
 } from "@/src/game/tithe-system";
 import { loadExploreNavigationUnlocked } from "@/src/game/travel-system";
 import { unlockQuestBook } from "@/src/game/questbook-system";
-import { loadTavernQuestState, notifyTavernQuestPrerequisitesChanged, subscribeTavernQuests } from "@/src/game/tavern-quest-system";
+import { loadTavernQuestState, unlockRupertCoalQuest, notifyTavernQuestPrerequisitesChanged, subscribeTavernQuests } from "@/src/game/tavern-quest-system";
 import { DEFAULT_GUEST_ROOM_STATE, GUEST_ROOM_MAX_STORED_DAYS, advanceGuestRoomState, collectGuestRoomIncome, getGuestRoomDailyIncome, getGuestRoomStoredIncome, isGuestRoomIncomeFull, loadGuestRoomState, subscribeGuestRoomState, type GuestRoomState } from "@/src/game/guest-room-system";
 import {
   DEFAULT_SMALL_CRATE_STATE,
   KITCHEN_SMALL_CRATE_KEY,
+  CRATE_DEFINITIONS, crateStorageKey, type CrateType,
   addItemToSmallCrate,
   loadSmallCrateState,
   moveCrateSlotToKitchen,
@@ -351,6 +354,7 @@ const IMG = {
 
 // Item image map for kitchen table items (non-soup items unpacked from bag)
 const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
+  magical_paint: require("../assets/images/magical_paint.png"),
   recipe: require("../assets/images/recipe.png"),
   alchemy_recipe: require("../assets/images/alchemy_recipe.png"),
   bag_herb:    require("../assets/images/bag_herb.png"),
@@ -470,6 +474,8 @@ const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
   weapon_iron_dagger: require("../assets/images/weapon_iron_dagger.png"),
   weapon_iron_shortsword: require("../assets/images/weapon_iron_shortsword.png"),
   crate1: require("../assets/images/crate1.png"),
+  crate2: require("../assets/images/crate2.png"),
+  crate3: require("../assets/images/crate3.png"),
   monster_carcass: require("../assets/images/monster_carcass.png"),
   potion_stamina_low_grade: require("../assets/images/potion_stamina_low_grade.png"),
   questbook: require("../assets/images/questbook.png"),
@@ -526,8 +532,8 @@ function isRecipeVisibleInBook(recipeId: string, discoveredRecipeIds: readonly s
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function avatarSrc(avatarId: PlayerAvatarId, st: number) {
-  return getPlayerAvatarForStamina(avatarId, st);
+function avatarSrc(avatarId: PlayerAvatarId, st: number, level: number) {
+  return getPlayerAvatarForStamina(avatarId, st, level);
 }
 function rupertSrc(p: "normal" | "sad" | "laugh") {
   return p === "sad" ? IMG.rupertsad : p === "laugh" ? IMG.rupertlaugh : IMG.rupert;
@@ -700,6 +706,7 @@ export default function KitchenScreen({
 
   // ── Menu modals
   const [showMenu, setShowMenu] = useState(false);
+  const [emptyWaterPulse, setEmptyWaterPulse] = useState(0);
 
   useEffect(() => {
     void setPlaytimePaused(showMenu);
@@ -718,7 +725,7 @@ export default function KitchenScreen({
   const newRecipeOpacity = useSharedValue(0);
   const [showUpgrades, setShowUpgrades] = useState(false);
   const [upgradeCategory, setUpgradeCategory] = useState<"overview" | "garden" | "tavern" | "guest_rooms">("overview");
-  const rupertUpgradeScrollRef = useRef<ScrollView>(null);
+  const rupertUpgradeScrollRef = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     rupertUpgradeScrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -812,7 +819,7 @@ export default function KitchenScreen({
   useFocusEffect(
     React.useCallback(() => {
       let active = true;
-      loadSmallCrateState().then((state) => {
+      loadSmallCrateState(smallCrateRef.current.crateType ?? "crate1").then((state) => {
         if (!active) return;
         smallCrateRef.current = state;
         setSmallCrate(state);
@@ -903,7 +910,7 @@ export default function KitchenScreen({
   const dlgDoneRef = useRef<(() => void) | null>(null);
   const rupertAlchemyIntroStartedRef = useRef(false);
   const lastAdvanceTimeRef = useRef(0); // anti-rapid-tap debounce
-  const [escortDialogMode, setEscortDialogMode] = useState<"rupert" | "offer" | "counteroffer" | "accepted" | "declined" | null>(null);
+  const [escortDialogMode, setEscortDialogMode] = useState<"coal" | "rupert" | "offer" | "counteroffer" | "accepted" | "declined" | null>(null);
   const [escortDialogLines, setEscortDialogLines] = useState<StoryDialogLine[]>([]);
   const [escortDialogIndex, setEscortDialogIndex] = useState(0);
 
@@ -955,7 +962,7 @@ export default function KitchenScreen({
   // ── Logbook
   const [logbook, setLogbook] = useState<LogEntry[]>([]);
   const [showLogbook, setShowLogbook] = useState(false);
-  const logbookScrollRef = useRef<ScrollView>(null);
+  const logbookScrollRef = useRef<ScrollViewInstance>(null);
   const logbookWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   function openEscortDialog(mode: NonNullable<typeof escortDialogMode>, lines: StoryDialogLine[]) {
@@ -982,6 +989,7 @@ export default function KitchenScreen({
   }
 
   async function finishEscortKitchenDialog() {
+    if (escortDialogMode === "coal") await unlockRupertCoalQuest();
     if (escortDialogMode === "rupert") {
       await markRupertMonsterWarningSeen();
       setEscortDialogMode(null);
@@ -995,6 +1003,24 @@ export default function KitchenScreen({
     if (escortDialogIndex < escortDialogLines.length - 1) setEscortDialogIndex((index) => index + 1);
     else void finishEscortKitchenDialog();
   }
+
+  useFocusEffect(React.useCallback(() => {
+    if (ts !== "IDLE" || dlgActive || bubble || escortDialogMode) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const [escort, quests] = await Promise.all([loadCoachmanEscortState(), loadTavernQuestState()]);
+        if (cancelled || escort.phase !== "complete" || !escort.guildIntroductionSeen || quests.coalQuestUnlocked) return;
+        openEscortDialog("coal", [
+          { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: `Welcome back, ${playerNameRef.current}. I heard the news! You defeated a Wild Wolf on your own!` },
+          { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "Actually, you can find a lot around here, if you take a walk and search the area. But I hadn't suggested that to you yet because of the news about roaming monsters.", highlightedPhrases: ["search the area"] },
+          { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "The concerns were apparently unfounded." },
+          { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "I actually need some coal. If you find any, I’d appreciate it if you let me have it. A warm tavern is much cozier.", highlightedPhrases: ["coal"] },
+        ]);
+      })();
+    }, 800);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [ts, dlgActive, bubble, escortDialogMode]));
 
   function skipEscortKitchenDialog() {
     if (escortDialogIndex < escortDialogLines.length - 1) {
@@ -1100,7 +1126,7 @@ export default function KitchenScreen({
     const currentBag = playerBagRef.current;
     const sourceItem = currentBag.slots[bagSlotIdx];
     if (!sourceItem || sourceItem.id !== item.id || sourceItem.quantity <= 0) return;
-    const TABLE_STACK_LIMIT = sourceItem.id === "scroll" || sourceItem.id.endsWith("_scroll") ? 1 : 20;
+    const TABLE_STACK_LIMIT = sourceItem.id === "scroll" || sourceItem.id.endsWith("_scroll") ? 1 : getKitchenTableStackLimit(postGuestState);
 
     const unlockedTableSlotCount = getKitchenTableSlotCount(postGuestState);
     const currentTable = Array.from(
@@ -1354,17 +1380,17 @@ export default function KitchenScreen({
   );
 
   // ── Layout measurement refs (declared early: used in cookingTablePanGesture worklet below) ──
-  const rootRef            = useRef<View>(null);
-  const playerPortraitRef  = useRef<View>(null);
-  const rupertPortraitRef  = useRef<View>(null);
-  const bagIconRef         = useRef<View>(null);
-  const questGardenTargetRef = useRef<View>(null);
-  const questBookTargetRef = useRef<View>(null);
-  const smallCratePanelRef = useRef<View>(null);
-  const garbageBinRef      = useRef<View>(null);
-  const tableSlotRefs      = useRef<(View | null)[]>(Array(30).fill(null));
-  const craftSlotRefs = useRef<(View | null)[]>(Array(4).fill(null));  // 0-2 ingredients, 3 = tool
-  const craftResultSlotRef = useRef<View>(null);
+  const rootRef            = useRef<ViewInstance>(null);
+  const playerPortraitRef  = useRef<ViewInstance>(null);
+  const rupertPortraitRef  = useRef<ViewInstance>(null);
+  const bagIconRef         = useRef<ViewInstance>(null);
+  const questGardenTargetRef = useRef<ViewInstance>(null);
+  const questBookTargetRef = useRef<ViewInstance>(null);
+  const smallCratePanelRef = useRef<ViewInstance>(null);
+  const garbageBinRef      = useRef<ViewInstance>(null);
+  const tableSlotRefs      = useRef<(ViewInstance | null)[]>(Array(30).fill(null));
+  const craftSlotRefs = useRef<(ViewInstance | null)[]>(Array(4).fill(null));  // 0-2 ingredients, 3 = tool
+  const craftResultSlotRef = useRef<ViewInstance>(null);
   const layouts = useRef<{
     player: LRect | null; rupert: LRect | null; bag: LRect | null;
     cratePanel: LRect | null; garbage: LRect | null;
@@ -2176,7 +2202,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
    * automatic flights use this root-local center to avoid safe-area offsets.
    */
   function measureCenterInRoot(
-    view: View | null,
+    view: ViewInstance | null,
     fallback: LRect | null,
     onMeasured: (center: RootCenter | null) => void,
   ) {
@@ -3328,15 +3354,21 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     );
   }
 
-  function handleCookingItemTap(slot: number) {
+  async function handleCookingItemTap(slot: number) {
     if (craftingLocked.current) return;
     const item = getCookingItemAtSlot(slot);
     if (!item) return;
     const cur = tsRef.current;
     const onTable = isKitchenTableSlot(slot);
 
-    if (onTable && item.id === "crate1" && isKitchenItemInteractionState(cur)) {
-      const nextOpen = !smallCrateOpen;
+    if (onTable && isKitchenCrate(item.id) && isKitchenItemInteractionState(cur)) {
+      const nextOpen = !smallCrateOpen || (smallCrateRef.current.crateType ?? "crate1") !== item.id;
+      setCraftingInteractionLocked(true);
+      try {
+        const state = await loadSmallCrateState(item.id);
+        smallCrateRef.current = state;
+        setSmallCrate(state);
+      } finally { setCraftingInteractionLocked(false); }
       setSmallCrateOpen(nextOpen);
       setTooltipVisible(false);
       if (nextOpen) {
@@ -3476,7 +3508,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     }
     updateGarbageDropHover(false);
 
-    if (draggedItem?.id !== "crate1" && smallCrateOpen && cratePanel &&
+    if (!isKitchenCrate(draggedItem?.id) && smallCrateOpen && cratePanel &&
         (inRect(itemX, itemY, cratePanel) || inRect(pointerX, pointerY, cratePanel))) {
       updateCrateDropHover(true);
       updateBagDropHover(false);
@@ -3498,7 +3530,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     let next: number | null = null;
 
     // Ingredient slots stay available for normal cooking after the tutorial.
-    if (draggedItem?.id !== "crate1" && canUseRecipeSlots(cur)) {
+    if (!isKitchenCrate(draggedItem?.id) && canUseRecipeSlots(cur)) {
       for (let i = 0; i < 3; i++) {
         if (CRAFT_INGREDIENT_SLOT_BASE + i === srcSlot) continue;
         if (lcs[i] && inRect(itemX, itemY, lcs[i]!)) { next = CRAFT_INGREDIENT_SLOT_BASE + i; break; }
@@ -3670,8 +3702,8 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
   async function returnCookingItemToBag(srcSlot: number) {
     if (kitchenBagTransferBusyRef.current) return;
     const sourceItem = getCookingItemAtSlot(srcSlot);
-    if (sourceItem?.id === "crate1") {
-      showPlayerBubble('"The Small Crate stays in the Kitchen."');
+    if (isKitchenCrate(sourceItem?.id)) {
+      showPlayerBubble('"Crates stay in the Kitchen."');
       return;
     }
     const plan = planKitchenItemToBag(srcSlot, playerBagRef.current, {
@@ -3752,7 +3784,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
 
     if (returnsBottle && remainingQty > 0) {
       let bottlePlaced = false;
-      const tableLimit = getContainerStackLimit("kitchenTable");
+      const tableLimit = getKitchenTableStackLimit(postGuestState);
       const tableStack = nextTable.findIndex((slot) => !!slot && canStack(slot, emptyBottle) && slot.quantity < tableLimit);
       if (tableStack >= 0) { nextTable[tableStack] = { ...nextTable[tableStack]!, quantity: nextTable[tableStack]!.quantity + 1 }; bottlePlaced = true; }
       if (!bottlePlaced) {
@@ -3893,7 +3925,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     }
 
     const cratePanelRect = layouts.current.cratePanel;
-    if (draggedItem.id !== "crate1" && smallCrateOpen && cratePanelRect &&
+    if (!isKitchenCrate(draggedItem.id) && smallCrateOpen && cratePanelRect &&
         (inRect(absX, absY, cratePanelRect) || inRect(pointerX, pointerY, cratePanelRect))) {
       void transferCookingItemToCrate(srcSlot);
       return;
@@ -3919,7 +3951,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     let destSlot = -1;
 
     // Ingredient slots remain valid destinations after the tutorial for normal cooking.
-    if (draggedItem.id !== "crate1" && canUseRecipeSlots(cur)) {
+    if (!isKitchenCrate(draggedItem.id) && canUseRecipeSlots(cur)) {
       for (let i = 0; i < 3; i++) {
         if (lcs[i] && inRect(absX, absY, lcs[i]!)) { destSlot = CRAFT_INGREDIENT_SLOT_BASE + i; break; }
       }
@@ -3949,8 +3981,9 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     const srcItem = getItem(srcSlot);
     if (!srcItem) return;
     const destItem = getItem(destSlot);
-    if (destItem?.id === "crate1" && srcItem.id !== "crate1") {
-      void transferCookingItemToCrate(srcSlot);
+    if ((isKitchenCrate(srcItem.id) && !isKitchenTableSlot(destSlot)) || (isKitchenCrate(destItem?.id) && !isKitchenTableSlot(srcSlot) && isKitchenCrate(srcItem.id))) return;
+    if (isKitchenCrate(destItem?.id) && !isKitchenCrate(srcItem.id)) {
+      void transferCookingItemToCrate(srcSlot, destItem.id);
       return;
     }
 
@@ -3973,7 +4006,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       canStack(srcItem, destItem);
 
     if (canMergeOnTable) {
-      const maxStack = getContainerStackLimit("kitchenTable");
+      const maxStack = getKitchenTableStackLimit(postGuestState);
       const capacity = Math.max(0, maxStack - destItem.quantity);
       if (capacity <= 0) return;
 
@@ -4051,7 +4084,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       newTable[bagSlot] = { ...harvestBag, containedQuantity: newQty };
     }
 
-    const tableStackLimit = getContainerStackLimit("kitchenTable");
+    const tableStackLimit = getKitchenTableStackLimit(postGuestState);
     let placed = false;
     for (let i = 0; i < newTable.length; i++) {
       if (i === bagSlot) continue;
@@ -4137,7 +4170,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     if (craftCount < 1) return null;
     // Butchering is random; never roll loot merely to display a preview.
     if (!recipe.id.startsWith("butcher_")) {
-      return summarizeRecipeOutput(createRecipeOutputs(recipe, craftCount, getContainerStackLimit("kitchenTable"),
+      return summarizeRecipeOutput(createRecipeOutputs(recipe, craftCount, getKitchenTableStackLimit(postGuestState),
         getEffectiveLuck(playerStats), tool, playerStats.effectiveness, ingredients), recipe.outputId);
     }
     const preview = createCraftedItem(recipe.outputId, recipe.outputQuantity * craftCount);
@@ -4146,12 +4179,16 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       : preview;
   }
 
-  async function transferCookingItemToCrate(srcSlot: number) {
+  async function transferCookingItemToCrate(srcSlot: number, targetType: CrateType = smallCrateRef.current.crateType ?? "crate1") {
+    if (craftingLocked.current) return;
+    setCraftingInteractionLocked(true);
+    try {
+    const targetState = await loadSmallCrateState(targetType);
     const sourceItem = getCookingItemAtSlot(srcSlot);
-    if (!sourceItem || sourceItem.id === "crate1") return;
-    const plan = addItemToSmallCrate(sourceItem, smallCrateRef.current);
+    if (!sourceItem || isKitchenCrate(sourceItem.id)) return;
+    const plan = addItemToSmallCrate(sourceItem, targetState);
     if (plan.transferred <= 0) {
-      showPlayerBubble('"The Small Crate is full."');
+      showPlayerBubble('"This crate is full."');
       return;
     }
 
@@ -4181,10 +4218,14 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     audioManager.playSoundEffect('moveitem', { maxDurationMs: 3000 });
     if (plan.remainder > 0) showPlayerBubble('"That is all I can fit."');
     if (canUseRecipeSlots(tsRef.current)) setTimeout(updateCraftResultPreview, 50);
+    } finally { setCraftingInteractionLocked(false); }
   }
 
   async function returnCrateSlotToKitchen(crateSlot: number) {
-    const plan = moveCrateSlotToKitchen(crateSlot, smallCrateRef.current, tableItemsRef.current);
+    if (craftingLocked.current) return;
+    setCraftingInteractionLocked(true);
+    try {
+    const plan = moveCrateSlotToKitchen(crateSlot, smallCrateRef.current, tableItemsRef.current, getKitchenTableStackLimit(postGuestState));
     if (plan.transferred <= 0) {
       showPlayerBubble('"No free space available."');
       return;
@@ -4198,9 +4239,13 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       AsyncStorage.setItem(KITCHEN_TABLE_KEY, JSON.stringify(plan.kitchenSlots)),
     ]).catch(() => {});
     audioManager.playSoundEffect('moveitem', { maxDurationMs: 3000 });
+    } finally { setCraftingInteractionLocked(false); }
   }
 
   async function confirmKitchenDiscard() {
+    if (craftingLocked.current) return;
+    setCraftingInteractionLocked(true);
+    try {
     const target = discardKitchenTarget;
     setDiscardKitchenTarget(null);
     if (!target) return;
@@ -4210,8 +4255,10 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       showPlayerBubble(hasItemAttribute(current, ITEM_ATTRIBUTE.QUEST_ITEM) ? '"I should keep this Quest Item."' : '"I should keep this tool."');
       return;
     }
-    if (current.id === "crate1" && smallCrateRef.current.count > 1 && smallCrateRef.current.slots.slice(-6).some(Boolean)) {
-      showPlayerBubble('"Empty the last six crate slots before removing a Small Crate."');
+    const discardedCrate = isKitchenCrate(current.id) ? await loadSmallCrateState(current.id) : null;
+    const crateSize = discardedCrate ? CRATE_DEFINITIONS[discardedCrate.crateType ?? "crate1"].slots : 6;
+    if (discardedCrate && discardedCrate.count > 1 && discardedCrate.slots.slice(-crateSize).some(Boolean)) {
+      showPlayerBubble('"Empty the last crate slots before removing a crate."');
       return;
     }
 
@@ -4228,15 +4275,15 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       AsyncStorage.setItem(SK.CRAFT_INGREDIENTS, JSON.stringify(nextIngredients)),
       AsyncStorage.setItem(SK.CRAFT_TOOL_SLOT, JSON.stringify(nextTool)),
     ];
-    if (current.id === "crate1") {
-      const nextCount = Math.max(0, smallCrateRef.current.count - 1);
+    if (discardedCrate) {
+      const nextCount = Math.max(0, discardedCrate.count - 1);
       const nextCrateState: SmallCrateState = nextCount > 0
-        ? { ...smallCrateRef.current, owned: true, count: nextCount, slots: smallCrateRef.current.slots.slice(0, nextCount * 6) }
-        : { ...DEFAULT_SMALL_CRATE_STATE };
+        ? { ...discardedCrate, owned: true, count: nextCount, slots: discardedCrate.slots.slice(0, nextCount * crateSize) }
+        : { ...DEFAULT_SMALL_CRATE_STATE, crateType: discardedCrate.crateType, slots: Array(crateSize).fill(null) };
       smallCrateRef.current = nextCrateState;
       setSmallCrate(nextCrateState);
       setSmallCrateOpen(false);
-      tasks.push(AsyncStorage.setItem(KITCHEN_SMALL_CRATE_KEY, JSON.stringify(nextCrateState)));
+      tasks.push(saveSmallCrateState(nextCrateState));
     }
     tableItemsRef.current = nextTable;
     craftIngSlotsRef.current = nextIngredients;
@@ -4247,6 +4294,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     await Promise.all(tasks).catch(() => {});
     audioManager.playSoundEffect('moveitem', { maxDurationMs: 3000 });
     if (canUseRecipeSlots(tsRef.current)) setTimeout(updateCraftResultPreview, 50);
+    } finally { setCraftingInteractionLocked(false); }
   }
 
   function updateCraftResultPreview() {
@@ -4384,6 +4432,20 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     });
   }
 
+  async function handleUseMagicalPaint(slot: number, source = KITCHEN_TABLE_KEY) {
+    if (craftingLocked.current) return;
+    setCraftingInteractionLocked(true);
+    try {
+      const result = await useMagicalPaint(source, slot, "kitchen");
+      if (!result) return;
+      setPostGuestState(result.state);
+      if (result.bag) { updatePlayerBagState(result.bag); setBagOpen(false); }
+      else { tableItemsRef.current = result.slots; setTableItems(result.slots); }
+      setKitchenDetailItem(null);
+      showPlayerBubble("Kitchen Table stack limit increased by 5.");
+    } finally { setCraftingInteractionLocked(false); }
+  }
+
   async function handleReadTableRecipe() {
     if (craftingLocked.current) return;
     setCraftingInteractionLocked(true);
@@ -4404,11 +4466,15 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
   }
 
   async function handleSortSmallCrate() {
+    if (craftingLocked.current) return;
+    setCraftingInteractionLocked(true);
+    try {
     const nextState = { ...smallCrateRef.current, slots: sortInventorySlots(smallCrateRef.current.slots, smallCrateNextSortMode) };
     smallCrateRef.current = nextState;
     setSmallCrate(nextState);
     setSmallCrateNextSortMode((current) => nextInventorySortMode(current));
     await saveSmallCrateState(nextState);
+    } finally { setCraftingInteractionLocked(false); }
   }
 
   async function handleCraft() {
@@ -4448,10 +4514,10 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       return;
     }
 
-    const outputs = createRecipeOutputs(recipe, craftCount, getContainerStackLimit("kitchenTable"), getEffectiveLuck(playerStats), currentTool, playerStats.effectiveness, currentIngredients);
+    const outputs = createRecipeOutputs(recipe, craftCount, getKitchenTableStackLimit(postGuestState), getEffectiveLuck(playerStats), currentTool, playerStats.effectiveness, currentIngredients);
     let recipeDrops = rollRecipeDrops(recipe, craftCount);
     while (recipeDrops > 0) {
-      const quantity = Math.min(recipeDrops, getContainerStackLimit("kitchenTable"));
+      const quantity = Math.min(recipeDrops, getKitchenTableStackLimit(postGuestState));
       outputs.push(createCraftedItem("recipe", quantity));
       recipeDrops -= quantity;
     }
@@ -4459,7 +4525,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     const outputPlan = planKitchenCraftOutputs(
       newTable,
       outputs,
-      getContainerStackLimit("kitchenTable"),
+      getKitchenTableStackLimit(postGuestState),
       soupSlotRef.current,
     );
     if (!outputPlan) {
@@ -4479,6 +4545,9 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       setCraftingInteractionLocked(false);
       showPlayerBubble("I need water to cook");
       return;
+    }
+    if (waterRequired > 0 && (await loadWaterStorage()).amount === 0) {
+      setEmptyWaterPulse(value => value + 1);
     }
     triggerHaptic("craft");
     audioManager.playSoundEffect('cookingpot', { maxDurationMs: 6000 });
@@ -4750,7 +4819,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     : null;
   const kitchenDialogPlayerSpeaking = curLine?.portrait === "player";
   const kitchenDialogCharacter = kitchenDialogPlayerSpeaking
-    ? getPlayerDialogCharacter(playerAvatarId, getDialogExpressionForStamina(staminaCurrent), avatarSrc(playerAvatarId, staminaCurrent))
+    ? getPlayerDialogCharacter(playerAvatarId, getDialogExpressionForStamina(staminaCurrent), avatarSrc(playerAvatarId, staminaCurrent, playerStats.level), playerStats.level)
     : DIALOG_CHARACTER_ASSETS.rupert[rupertPortrait];
   const kitchenDialogSpeaker = ts === "NAME_INPUT" ? "Rupert" : speakerName;
 
@@ -4940,9 +5009,11 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
           if (distance > 8) return;
           const panel = layouts.current.cratePanel;
           if (panel && inRect(x, y, panel)) return;
-          const crateSlotIndex = tableItemsRef.current.findIndex((item) => item?.id === "crate1");
-          const crateSlotRect = crateSlotIndex >= 0 ? layouts.current.tableSlots[crateSlotIndex] : null;
-          if (crateSlotRect && inRect(x, y, crateSlotRect)) return;
+          const tappedCrate = tableItemsRef.current.some((item, index) => {
+            const rect = layouts.current.tableSlots[index];
+            return isKitchenCrate(item?.id) && rect && inRect(x, y, rect);
+          });
+          if (tappedCrate) return;
           setSmallCrateOpen(false);
           updateCrateDropHover(false);
         }}
@@ -5024,7 +5095,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
             <CurrencyHud inline compact />
           </View>
         </View>
-        <WaterLocationHeading name="Kitchen" />
+        <WaterLocationHeading name="Kitchen" emptyPulse={emptyWaterPulse} />
       </View>
 
       {/* ── Scrollable content */}
@@ -5040,7 +5111,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
           <TouchableOpacity ref={playerPortraitRef} style={styles.circleWrap} onPress={() => setStatusOpen(true)} activeOpacity={0.8}>
             <Image
               key={`${playerAvatarId}-${getDialogExpressionForStamina(portraitStamina)}`}
-              source={avatarSrc(playerAvatarId, portraitStamina)}
+              source={avatarSrc(playerAvatarId, portraitStamina, playerStats.level)}
               style={[styles.circleImg, styles.playerPortraitImage]}
               resizeMode="cover"
               resizeMethod="resize"
@@ -5059,7 +5130,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
             {!rupertInDining && isGuestRoomIncomeFull(guestRoomState) && <View style={styles.rupertAlertBadge}><Text style={styles.rupertAlertText}>!</Text></View>}
           </TouchableOpacity>
           <View ref={bagIconRef} collapsable={false} style={styles.bagDropTarget}>
-            <BagIconButton
+            <BagIconButton bag={playerBag}
               unlocked={playerBag.unlocked}
               bagId={playerBag.bagId}
               onPress={() => {
@@ -5247,8 +5318,8 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
         >
           <View style={styles.smallCrateHeader}>
             <View style={styles.smallCrateTitleRow}>
-              <Image source={ITEM_IMAGES.crate1} style={styles.smallCrateTitleImage} resizeMode="contain" />
-              <Text style={styles.smallCrateTitle}>{smallCrate.count > 1 ? `${smallCrate.count} Small Crates` : "Small Crate"}</Text>
+              <Image source={ITEM_IMAGES[smallCrate.crateType ?? "crate1"]} style={styles.smallCrateTitleImage} resizeMode="contain" />
+              <Text style={styles.smallCrateTitle}>{smallCrate.count > 1 ? `${smallCrate.count} × ` : ""}<Text>{CRATE_DEFINITIONS[smallCrate.crateType ?? "crate1"].name}</Text></Text>
             </View>
             <View style={styles.smallCrateHeaderActions}>
               <InventorySortButton mode={smallCrateNextSortMode} onPress={() => { void handleSortSmallCrate(); }} disabled={!smallCrate.slots.some(Boolean)} />
@@ -5257,7 +5328,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
               </TouchableOpacity>
             </View>
           </View>
-          <View style={styles.smallCrateGrid}>
+          <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={styles.smallCrateGrid}>
             {smallCrate.slots.map((item, index) => (
               <TouchableOpacity
                 key={index}
@@ -5277,7 +5348,8 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
                 {item && item.quantity > 1 && <Text style={styles.smallCrateQuantity}>{item.quantity}</Text>}
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
+          <Text style={styles.smallCrateHint}><Text>Slots</Text>: {smallCrate.slots.length} · <Text>Maximum stack size</Text>: {CRATE_DEFINITIONS[smallCrate.crateType ?? "crate1"].stack}</Text>
           <Text style={styles.smallCrateHint}>Drag items here to store them · Tap an item to return it</Text>
         </View>
       )}
@@ -5988,6 +6060,7 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
         bag={playerBag}
         visible={bagOpen}
         context="kitchen"
+        onUseItem={(slot, item) => item.id === "magical_paint" ? handleUseMagicalPaint(slot, PLAYER_BAG_KEY) : undefined}
         onRecipeRead={(ids) => { discoveredRecipeIdsRef.current = ids; setDiscoveredRecipeIds(ids); }}
         dayIdx={dayIdx}
         onClose={() => setBagOpen(false)}
@@ -6020,7 +6093,7 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
               <Text style={styles.garbageConfirmTitle}>Dispose item?</Text>
               <Text style={styles.garbageConfirmText}>
                 Do you really want to dispose {discardKitchenTarget ? (ITEM_CATALOG[discardKitchenTarget.item.id]?.name ?? discardKitchenTarget.item.name) : "this item"}?
-                {discardKitchenTarget?.item.id === "crate1" ? " Everything stored inside will also be lost." : ""}
+                {isKitchenCrate(discardKitchenTarget?.item.id) ? " Everything stored inside will also be lost." : ""}
               </Text>
               <View style={styles.garbageConfirmButtons}>
                 <TouchableOpacity style={[styles.garbageConfirmButton, styles.garbageCancelButton]} onPress={() => setDiscardKitchenTarget(null)}>
@@ -6054,6 +6127,7 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
                   <Text style={styles.detailContents}>Contains: {kitchenDetailItem.containedQuantity}× {kitchenDetailItem.containedItem}</Text>
                 )}
                 <Text style={styles.detailDesc}>{ITEM_CATALOG[kitchenDetailItem.id]?.description ?? ""}</Text>
+                {kitchenDetailItem.id === "magical_paint" && <TouchableOpacity style={styles.detailClose} onPress={() => { void handleUseMagicalPaint(tableItemsRef.current.findIndex(item => item?.id === "magical_paint")); }}><Text style={styles.detailName}>Use Magical Paint</Text></TouchableOpacity>}
                 {kitchenDetailItem.id === "recipe" && <TouchableOpacity style={styles.detailClose} onPress={() => { void handleReadTableRecipe(); }}>
                   <Text style={styles.detailName}>Read recipe</Text>
                 </TouchableOpacity>}

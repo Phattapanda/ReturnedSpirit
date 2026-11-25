@@ -7,7 +7,6 @@ import {
   normalizeBagItem,
   normalizePlayerBagData,
   planAddToBag,
-  planAddToNextFreeBagSlot,
   removeBagItem,
   type BagItem,
   type PlayerBagData,
@@ -437,26 +436,12 @@ async function grantMonsterDefeatRewards(
     copper = 3 + Math.floor(Math.random() * 6);
     await addIncomeCopper(copper);
   }
-  const pending: BagItem[] = [];
-  const received: string[] = [];
-  const lootFlights: DungeonLootFlight[] = [];
-  let nextBag = bag;
-  for (const item of rewards) {
-    const result = await addRewardItem(nextBag, item);
-    nextBag = result.bag;
-    if (result.added) {
-      received.push(item.name);
-      lootFlights.push({ item, destination: result.destination });
-    }
-    else pending.push(item);
-  }
-  floor.pendingLoot = pending;
-  floor.carcassPending = pending.length > 0;
+  floor.pendingLoot.push(...rewards);
+  floor.carcassPending = floor.pendingLoot.length > 0;
   const parts: string[] = [];
-  if (received.length) parts.push(`${received.join(", ")} ${received.length === 1 ? "was" : "were"} collected.`);
   if (copper) parts.push(`${copper} Copper was collected.`);
-  if (pending.length) parts.push(`My bags are full; ${pending.map((item) => `${item.quantity}× ${item.name}`).join(", ")} stays here.`);
-  return { bag: nextBag, message: parts.length ? ` ${parts.join(" ")}` : "", lootFlights };
+  if (rewards.length) parts.push("Tap the loot to pack it away.");
+  return { bag, message: parts.length ? ` ${parts.join(" ")}` : "", lootFlights: [] };
 }
 
 export function getForestActivityStaminaCost(baseCost: number, stats: PlayerStats, bag: PlayerBagData): number {
@@ -517,6 +502,7 @@ export async function searchForestArea(): Promise<DungeonActionResult> {
   const state = await loadForestDungeonState();
   const runtime = await loadRuntime();
   const floor = currentFloorOf(state);
+  if (floor.carcassPending) return { ok: false, state, message: "Collect or dismiss the remaining loot first.", ...runtime };
   if (!floor.searchAvailable || floor.searchesCompleted >= 2 || floor.monster?.phase === "combat") return { ok: false, state, message: "There is nothing more to search here.", ...runtime };
   const hiredSupporter = await activeSupporter();
   const searchPreview = getForestSearchPreview(
@@ -542,17 +528,11 @@ export async function searchForestArea(): Promise<DungeonActionResult> {
       quantity: 1,
       attributes: [ITEM_ATTRIBUTE.QUEST_ITEM],
     };
-    const plan = planAddToNextFreeBagSlot(item, runtime.bag);
-    if (!plan.ok) {
-      nextFloor.message = "I found the lost adventurer's item, but I need one free Player Bag slot to take it." + payment.message;
-      await saveRuntime(nextState, paidLife, stamina, runtime.bag);
-      return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag: runtime.bag };
-    }
-    const bag = { ...runtime.bag, slots: plan.updatedSlots };
-    await markLostAdventurerItemFound();
-    nextFloor.message = "I found the item lost by an adventurer. It went into my Player Bag." + payment.message;
-    await saveRuntime(nextState, paidLife, stamina, bag);
-    return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag };
+    nextFloor.pendingLoot = [...floor.pendingLoot, item];
+    nextFloor.carcassPending = true;
+    nextFloor.message = "I found the item lost by an adventurer. Tap the loot to pack it away." + payment.message;
+    await saveRuntime(nextState, paidLife, stamina, runtime.bag);
+    return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag: runtime.bag };
   }
   if (Math.random() * 100 >= searchPreview.successChance) {
     nextFloor.message = "I could not find anything useful.";
@@ -563,21 +543,11 @@ export async function searchForestArea(): Promise<DungeonActionResult> {
 
   if (floor.searchLocation === "Hunter's Camp" && await hasActiveCampQuest(state.currentFloor)) {
     const item: BagItem = { id: "quest_hunters_documents", itemType: "quest_hunters_documents", name: "Research Documents", quantity: 1, attributes: [ITEM_ATTRIBUTE.QUEST_ITEM] };
-    const support = await addToSupporterFirst(item);
-    let bag = runtime.bag;
-    if (!support.stored) {
-      const plan = planAddToBag(item, bag);
-      if (!plan.canTransfer || plan.remainderQty) {
-        nextFloor.message = "I found the researchers' document bag, but neither bag has enough room." + payment.message;
-        await saveRuntime(nextState, paidLife, stamina, bag);
-        return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag };
-      }
-      bag = { ...bag, slots: plan.updatedSlots };
-    }
-    await markCampDocumentsFound();
-    nextFloor.message = `I found the researchers' documents at the Hunter's Camp. They went into the ${support.stored ? "Supporter Bag" : "Player Bag"}.` + payment.message;
-    await saveRuntime(nextState, paidLife, stamina, bag);
-    return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag };
+    nextFloor.pendingLoot = [...floor.pendingLoot, item];
+    nextFloor.carcassPending = true;
+    nextFloor.message = "I found the researchers' documents at the Hunter's Camp. Tap the loot to pack it away." + payment.message;
+    await saveRuntime(nextState, paidLife, stamina, runtime.bag);
+    return { ok: true, state: nextState, message: nextFloor.message, life: paidLife, stamina, bag: runtime.bag };
   }
 
   // After deliberately letting a monster pass, searching should inspect the
@@ -608,14 +578,9 @@ export async function searchForestArea(): Promise<DungeonActionResult> {
   } else if (eventRoll < 85 && location.itemId) {
     const catalog = ITEM_CATALOG[location.itemId];
     const item: BagItem = { id: location.itemId, itemType: location.itemId, name: catalog?.name ?? location.itemId, quantity: findQuantity, attributes: catalog?.attributes ? [...catalog.attributes] : undefined };
-    const support = await addToSupporterFirst(item);
-    const plan = support.stored ? null : planAddToBag(item, bag);
-    if (support.stored) {
-      message = `I found ${findQuantity}× ${catalog?.name ?? location.itemId} in the ${location.name}. It went into the Supporter Bag.`;
-    } else if (plan && plan.canTransfer && plan.remainderQty === 0) {
-      bag = { ...bag, slots: plan.updatedSlots };
-      message = `I found ${findQuantity}× ${catalog?.name ?? location.itemId} in the ${location.name}.`;
-    } else message = "My bag is full. I have to leave the find behind.";
+    nextFloor.pendingLoot = [...floor.pendingLoot, item];
+    nextFloor.carcassPending = true;
+    message = `I found ${findQuantity}× ${catalog?.name ?? location.itemId} in the ${location.name}. Tap the loot to pack it away.`;
   } else if (eventRoll < 95) message = "I found unusual tracks, but nothing I can take with me yet.";
   else message = "The forest is quiet. For a moment, I only hear the leaves moving.";
   nextFloor.message = message;
@@ -941,7 +906,7 @@ export async function goForwardInForest(): Promise<DungeonActionResult> {
   const runtime = await loadRuntime();
   const floor = currentFloorOf(state);
   if (floor.monster && floor.monster.phase !== "defeated" && floor.monster.phase !== "avoided") return { ok: false, state, message: "The monster blocks the way forward.", ...runtime };
-  if (floor.carcassPending) return { ok: false, state, message: "I need room in my bags for the remaining battle loot first.", ...runtime };
+  if (floor.carcassPending) return { ok: false, state, message: "Collect or dismiss the remaining loot first.", ...runtime };
   const activityCost = getForestActivityStaminaCost(FOREST_FORWARD_STAMINA_COST, runtime.stats, runtime.bag);
   const payment = payDungeonActivityCost(runtime.stamina, runtime.life, activityCost);
   if (state.currentFloor >= FOREST_FLOOR_COUNT) return { ok: false, state, message: "The Forest Entrance has been cleared.", ...runtime };
@@ -960,13 +925,13 @@ export async function goForwardInForest(): Promise<DungeonActionResult> {
   return { ok: true, state, message: (entered.message ?? `I advance to floor ${state.currentFloor}.`) + payment.message + healerMessage + provisionMessage, life, stamina: payment.stamina, bag: runtime.bag };
 }
 
-export async function collectPendingForestCarcass(): Promise<DungeonActionResult> {
+export async function collectPendingForestCarcass(itemIndex?: number): Promise<DungeonActionResult> {
   const state = await loadForestDungeonState();
   const runtime = await loadRuntime();
   const floor = currentFloorOf(state);
-  if (!floor.carcassPending || !floor.monster) return { ok: false, state, message: "There is no battle loot to collect.", ...runtime };
-  const monster = FOREST_MONSTERS[floor.monster.id];
-  const legacyPending = floor.pendingLoot.length === 0 && getButcheringDefinition(monster.id)
+  if (!floor.carcassPending) return { ok: false, state, message: "There is no loot to collect.", ...runtime };
+  const monster = floor.monster ? FOREST_MONSTERS[floor.monster.id] : null;
+  const legacyPending = floor.pendingLoot.length === 0 && monster && getButcheringDefinition(monster.id)
     ? [createCarcass(monster)]
     : floor.pendingLoot;
   if (legacyPending.length === 0) {
@@ -977,30 +942,42 @@ export async function collectPendingForestCarcass(): Promise<DungeonActionResult
   let bag = runtime.bag;
   const remaining: BagItem[] = [];
   const collected: string[] = [];
-  for (const item of legacyPending) {
-    const result = await addRewardItem(bag, item);
+  const lootFlights: DungeonLootFlight[] = [];
+  for (const [index, item] of legacyPending.entries()) {
+    if (itemIndex !== undefined && index !== itemIndex) { remaining.push(item); continue; }
+    // Quest turn-in checks the player's bag, so keep quest finds there.
+    const questItem = item.id === "quest_lost_adventurer_item" || item.id === "quest_hunters_documents";
+    const plan = questItem ? planAddToBag(item, bag) : null;
+    const result = plan
+      ? { bag: plan.canTransfer && plan.remainderQty === 0 ? { ...bag, slots: plan.updatedSlots } : bag, added: plan.canTransfer && plan.remainderQty === 0, destination: "player" as const }
+      : await addRewardItem(bag, item);
     bag = result.bag;
-    if (result.added) collected.push(item.name);
+    if (result.added) {
+      collected.push(item.name);
+      lootFlights.push({ item, destination: result.destination });
+      if (item.id === "quest_lost_adventurer_item") await markLostAdventurerItemFound();
+      if (item.id === "quest_hunters_documents") await markCampDocumentsFound();
+    }
     else remaining.push(item);
   }
   floor.pendingLoot = remaining;
   floor.carcassPending = remaining.length > 0;
-  const message = remaining.length
-    ? `Collected ${collected.join(", ") || "nothing"}. My bags are still too full for the remaining loot.`
-    : `${collected.join(", ")} ${collected.length === 1 ? "was" : "were"} collected.`;
+  const message = collected.length
+    ? `${collected.join(", ")} ${collected.length === 1 ? "was" : "were"} collected.`
+    : "There is not enough room for this loot. Free up bag space and try again.";
   await saveRuntime(state, runtime.life, runtime.stamina, bag);
-  return { ok: remaining.length === 0, state, message, life: runtime.life, stamina: runtime.stamina, bag };
+  return { ok: collected.length > 0, state, message, life: runtime.life, stamina: runtime.stamina, bag, lootFlights };
 }
 
-/** Leave uncollected battle loot behind so a full inventory cannot block progress. */
+/** Leave uncollected loot behind so a full inventory cannot block progress. */
 export async function dismissPendingForestLoot(): Promise<DungeonActionResult> {
   const state = await loadForestDungeonState();
   const runtime = await loadRuntime();
   const floor = currentFloorOf(state);
-  if (!floor.carcassPending) return { ok: false, state, message: "There is no battle loot to dismiss.", ...runtime };
+  if (!floor.carcassPending) return { ok: false, state, message: "There is no loot to dismiss.", ...runtime };
   floor.pendingLoot = [];
   floor.carcassPending = false;
-  floor.message = "I leave the remaining battle loot behind.";
+  floor.message = "I leave the remaining loot behind.";
   await saveRuntime(state, runtime.life, runtime.stamina, runtime.bag);
   return { ok: true, state, message: floor.message, life: runtime.life, stamina: runtime.stamina, bag: runtime.bag };
 }

@@ -1,6 +1,7 @@
+import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useWaterStorage } from "@/src/hooks/use-water-storage";
 import WaterLocationHeading from "@/src/components/water-location-heading";
-import { loadWaterStorage, refillWaterStorage } from "@/src/game/water-storage";
+import { loadWaterStorage, refillWaterStorage, consumeStoredWater } from "@/src/game/water-storage";
 import React, { useState, useRef, useEffect } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
 import { UI_NOTIFICATION_DURATION_MS } from "@/src/ui/timings";
@@ -222,8 +223,8 @@ const IMG = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function avatarSrc(avatarId: PlayerAvatarId, st: number) {
-  return getPlayerAvatarForStamina(avatarId, st);
+function avatarSrc(avatarId: PlayerAvatarId, st: number, level: number) {
+  return getPlayerAvatarForStamina(avatarId, st, level);
 }
 function rupertSrc(p: "normal" | "sad" | "laugh") {
   return p === "sad" ? IMG.rupertsad : p === "laugh" ? IMG.rupertlaugh : IMG.rupert;
@@ -349,7 +350,8 @@ export default function GardenScreen() {
   // ── Logbook (shared with kitchen.tsx via AsyncStorage)
   const [logbook, setLogbook] = useState<LogEntry[]>([]);
   const [showLogbook, setShowLogbook] = useState(false);
-  const logbookScrollRef = useRef<ScrollView>(null);
+  const [emptyWaterPulse, setEmptyWaterPulse] = useState(0);
+  const logbookScrollRef = useRef<ScrollViewInstance>(null);
 
   // ── Portraits
   const [rupertPortrait, setRupertPortrait] = useState<"normal" | "sad" | "laugh">("normal");
@@ -418,14 +420,14 @@ setExploreUnlocked(exploreAvailable);
   const woodLocked = useRef(false);
   const stoneLocked = useRef(false);
   const bagGiftLocked = useRef(false);
-  const questGardenTargetRef = useRef<View>(null);
+  const questGardenTargetRef = useRef<ViewInstance>(null);
   const bucketGiftLocked = useRef(false);
 
   // ── Flying item overlay (harvest, bucket, well animations)
-  const rootRef         = useRef<View>(null);
-  const bagIconViewRef  = useRef<View>(null);
-  const cropAreaViewRef = useRef<View>(null);
-  const auxiliaryCropAreaRefs = useRef<Record<number, View | null>>({ 2: null, 3: null, 4: null });
+  const rootRef         = useRef<ViewInstance>(null);
+  const bagIconViewRef  = useRef<ViewInstance>(null);
+  const cropAreaViewRef = useRef<ViewInstance>(null);
+  const auxiliaryCropAreaRefs = useRef<Record<number, ViewInstance | null>>({ 2: null, 3: null, 4: null });
   const [activityBarH, setActivityBarH] = useState(70);
 
   // Single flying item overlay — always rendered (opacity driven by animation)
@@ -507,8 +509,8 @@ setExploreUnlocked(exploreAvailable);
   const [locationBarH, setLocationBarH] = useState(60);
 
   // ── Portrait layout refs
-  const playerPortraitRef  = useRef<View>(null);
-  const rupertPortraitRef  = useRef<View>(null);
+  const playerPortraitRef  = useRef<ViewInstance>(null);
+  const rupertPortraitRef  = useRef<ViewInstance>(null);
   const portraitLayouts = useRef<{ player: LRect | null; rupert: LRect | null }>({
     player: null, rupert: null,
   });
@@ -878,7 +880,7 @@ setExploreUnlocked(exploreAvailable);
   // The flying overlay is positioned relative to this screen's root. Pointer
   // hit-testing still uses window coordinates, while flights use root-local
   // centers so safe-area and host-view offsets cannot shift their endpoints.
-  function measureCenterInRoot(view: View | null, fallback: RootCenter): Promise<RootCenter> {
+  function measureCenterInRoot(view: ViewInstance | null, fallback: RootCenter): Promise<RootCenter> {
     return new Promise((resolve) => {
       const root = rootRef.current;
       if (!view || !root) {
@@ -1169,6 +1171,13 @@ setExploreUnlocked(exploreAvailable);
     }
     actionLocked.current = true;
 
+    try {
+    // The introductory watering action must remain possible before water storage is introduced.
+    if (gtsRef.current !== "GARDEN_PLOT_INTERACTIVE" && !(await consumeWaterForWatering())) {
+      showPlayerBubble("I need 1 L of water to water the plot.");
+      return;
+    }
+
     // Update plot state BEFORE animation
     const newPlot: GardenPlotData = { ...plotData, wateredToday: true };
     setPlotData(newPlot);
@@ -1184,7 +1193,21 @@ setExploreUnlocked(exploreAvailable);
     }
 
     deductStamina(waterCost, `-${waterCost}`);
-    actionLocked.current = false;
+    } finally { actionLocked.current = false; }
+  }
+
+  async function consumeWaterForWatering(): Promise<boolean> {
+    if (!(await consumeStoredWater(1))) return false;
+    if ((await loadWaterStorage()).amount === 0) setEmptyWaterPulse(value => value + 1);
+    return true;
+  }
+
+  async function spendAuxiliaryWater(): Promise<string | null> {
+    const cost = calcEffectiveStaminaCost(2, getEffectiveEndurance(playerStats), getActiveStaminaBuffReduction(playerStats));
+    if (staminaCurrentRef.current < cost) return "Not enough stamina.";
+    if (!(await consumeWaterForWatering())) return "I need 1 L of water to water the plot.";
+    deductStamina(cost, `-${cost}`);
+    return null;
   }
 
   async function handlePullWeeds() {
@@ -2154,7 +2177,7 @@ setExploreUnlocked(exploreAvailable);
             <CurrencyHud inline compact />
           </View>
         </View>
-        <WaterLocationHeading name="Garden" />
+          <WaterLocationHeading name="Garden" emptyPulse={emptyWaterPulse} />
       </View>
 
       {/* ── Scrollable content ── */}
@@ -2172,7 +2195,7 @@ setExploreUnlocked(exploreAvailable);
             onPress={handleAvatarTap}
             activeOpacity={0.85}
           >
-            <Image source={avatarSrc(playerAvatarId, staminaCurrent)} style={[styles.circleImg, styles.playerPortraitImage]} resizeMode="cover" resizeMethod="resize" />
+            <Image source={avatarSrc(playerAvatarId, staminaCurrent, playerStats.level)} style={[styles.circleImg, styles.playerPortraitImage]} resizeMode="cover" resizeMethod="resize" />
           </TouchableOpacity>
           <View
             ref={rupertPortraitRef}
@@ -2186,7 +2209,7 @@ setExploreUnlocked(exploreAvailable);
           {/* Bag icon or locked slot */}
           {playerBag.unlocked ? (
             <View ref={bagIconViewRef}>
-              <BagIconButton
+              <BagIconButton bag={playerBag}
                 unlocked={true}
                 bagId={playerBag.bagId}
                 onPress={handleOpenBag}
@@ -2234,7 +2257,7 @@ setExploreUnlocked(exploreAvailable);
           return (
             <Animated.View
               key={plotNumber}
-              ref={(view: View | null) => { auxiliaryCropAreaRefs.current[plotNumber] = view; }}
+              ref={(view: ViewInstance | null) => { auxiliaryCropAreaRefs.current[plotNumber] = view; }}
               style={[styles.secondPlotWrap, plotOpacityStyle]}
             >
               <GardenPlot
@@ -2249,6 +2272,7 @@ setExploreUnlocked(exploreAvailable);
                 onHarvest={() => {}}
                 onCropTap={() => {}}
                 onSpendStamina={spendSecondPlotStamina}
+                onSpendWater={spendAuxiliaryWater}
                 onHarvestStored={(item) => { void animateHarvestToPlayerBag(item, plotNumber); }}
                 onActionSuccess={() => { audioManager.playSoundEffect('action', { maxDurationMs: 3000 }); }}
                 actionCosts={{ water: waterCost, pullWeeds: pullWeedsCost, fertilize: fertilizeCost }}

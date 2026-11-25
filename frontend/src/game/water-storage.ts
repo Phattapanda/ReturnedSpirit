@@ -62,7 +62,7 @@ export function migrateLegacyWaterBuckets() {
     const state = await loadWaterStorage();
     let water = 0;
     const writes: [string, string][] = [];
-    const keys = [PLAYER_BAG_KEY, "@kitchen:table_items", "@kitchen:craft_ingredients", "@kitchen:craft_tool_slot", "@kitchen:small_crate", "@room:storage", "@workshop:storage", "@game:supporter_bag"];
+    const keys = [PLAYER_BAG_KEY, "@kitchen:table_items", "@kitchen:craft_ingredients", "@kitchen:craft_tool_slot", "@kitchen:small_crate", "@kitchen:crate2", "@kitchen:crate3", "@room:storage", "@workshop:storage", "@game:supporter_bag"];
     const convert = (value: unknown): unknown => {
       if (Array.isArray(value)) return value.map(convert);
       if (!value || typeof value !== "object") return value;

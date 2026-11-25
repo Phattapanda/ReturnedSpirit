@@ -4,6 +4,7 @@ import { Text } from "@/src/i18n/localized-text";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getDialogCharacterSize } from "@/src/ui/dialog-character-size";
 
 type Props = {
   visible: boolean;
@@ -23,7 +24,7 @@ export default function CharacterDialogFrame({
   visible,
   characterSource,
   playerCharacter = false,
-  characterScale = 0.8,
+  characterScale = 1,
   characterAspectRatio,
   speakerName,
   onSkip,
@@ -65,14 +66,13 @@ export default function CharacterDialogFrame({
 
   if (!visible) return null;
 
-  const maximumCharacterHeight = Math.min(height * 0.76, 760) * characterScale;
-  const maximumCharacterWidth = Math.min(width * 0.9, 540) * characterScale;
   const resolvedCharacter = characterSource ? NativeImage.resolveAssetSource(characterSource) : null;
   const resolvedAspectRatio = characterAspectRatio ?? (resolvedCharacter?.width && resolvedCharacter?.height
     ? resolvedCharacter.width / resolvedCharacter.height
-    : maximumCharacterWidth / maximumCharacterHeight);
-  const characterWidth = Math.min(maximumCharacterWidth, maximumCharacterHeight * resolvedAspectRatio);
-  const characterHeight = characterWidth / resolvedAspectRatio;
+    : undefined);
+  const { width: characterWidth, height: characterHeight } = getDialogCharacterSize(
+    width, height, characterScale, resolvedAspectRatio,
+  );
   return (
     <View style={styles.blocker}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dimmer, { opacity: dimOpacity }]} />
@@ -86,7 +86,7 @@ export default function CharacterDialogFrame({
             { bottom: 0, width: characterWidth, height: characterHeight, transform: [{ translateX: characterX }] },
           ]}
         >
-          <Image key={resolvedCharacter?.uri ?? String(characterSource)} source={characterSource} style={styles.characterImage} contentFit="contain" transition={0} cachePolicy="memory-disk" />
+          <Image key={resolvedCharacter?.uri ?? String(characterSource)} source={resolvedCharacter ?? undefined} style={styles.characterImage} contentFit="contain" transition={0} cachePolicy="memory-disk" />
         </Animated.View>
       ) : null}
       <Animated.View

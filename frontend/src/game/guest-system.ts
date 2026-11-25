@@ -632,7 +632,7 @@ function scheduledGuestRoster(
 ): GuestProfile[] {
   const regularGuestsUnlocked = areRegularGuestsUnlockedForDay(postGuestState, state.calendarDaySerial);
   const expandedGuestsUnlocked = areExpandedGuestsUnlockedForDay(postGuestState, state.calendarDaySerial);
-  const maximumGuests = expandedGuestsUnlocked ? CURRENT_MAX_DAILY_GUESTS + 1 : CURRENT_MAX_DAILY_GUESTS;
+  const maximumGuests = CURRENT_MAX_DAILY_GUESTS + (expandedGuestsUnlocked ? 1 : 0) + (postGuestState.warmTavernUnlocked ? 1 : 0);
   const favorFor = (profile: GuestProfile) => clampFavor(state.favors[profile.id] ?? profile.initialFavor);
   const scheduled: GuestProfile[] = [OLD_FARMER_PROFILE].filter((profile) => (
     isGuestScheduled(profile, dayIndex, favorFor(profile))
@@ -651,6 +651,11 @@ function scheduledGuestRoster(
     const rotatingGuest = state.calendarDaySerial % 2 === 0 ? CITY_GUARD_PROFILE : LOCAL_BOOZER_PROFILE;
     if (expandedGuestsUnlocked && scheduled.length < maximumGuests) {
       scheduled.push(rotatingGuest);
+    }
+    if (postGuestState.warmTavernUnlocked) {
+      for (const profile of [rotatingGuest, CITY_GUARD_PROFILE, LOCAL_BOOZER_PROFILE]) {
+        if (scheduled.length < maximumGuests && !scheduled.some((guest) => guest.id === profile.id)) scheduled.push(profile);
+      }
     }
   }
 

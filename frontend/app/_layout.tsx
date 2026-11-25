@@ -66,7 +66,6 @@ export default function RootLayout() {
           <HapticsProvider>
             <PlaytimeTracker />
             <Stack
-              initialRouteName="index"
               screenOptions={{
                 headerShown: false,
                 animation: "fade",

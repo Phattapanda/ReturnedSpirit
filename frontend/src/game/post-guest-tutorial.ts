@@ -57,6 +57,7 @@ const STAMINA_SPENT_TODAY_KEY = "@game:stamina_spent_today";
 const GUEST_STATE_KEY = "@game:guest_state";
 
 export type PostGuestTutorialState = {
+  warmTavernUnlocked: boolean;
   version: 7;
   farmerGiftClaimed: boolean;
   secondPlotThoughtSeen: boolean;
@@ -73,9 +74,14 @@ export type PostGuestTutorialState = {
   aleServiceAvailableDaySerial: number | null;
   honeyMeadServiceUnlocked: boolean;
   kitchenTableUpgradeLevel: number;
+  magicalPaintHintSeen: boolean;
+  magicalPaintOfferDay: number | null;
+  magicalPaintOffered: boolean;
+  kitchenTablePaintUses: number;
 };
 
 export const DEFAULT_POST_GUEST_TUTORIAL_STATE: PostGuestTutorialState = {
+  warmTavernUnlocked: false,
   version: 7,
   farmerGiftClaimed: false,
   secondPlotThoughtSeen: false,
@@ -92,6 +98,10 @@ export const DEFAULT_POST_GUEST_TUTORIAL_STATE: PostGuestTutorialState = {
   aleServiceAvailableDaySerial: null,
   honeyMeadServiceUnlocked: false,
   kitchenTableUpgradeLevel: 0,
+  magicalPaintHintSeen: false,
+  magicalPaintOfferDay: null,
+  magicalPaintOffered: false,
+  kitchenTablePaintUses: 0,
 };
 
 type GardenInventoryItem = {
@@ -125,6 +135,7 @@ function normalizeState(raw: unknown): PostGuestTutorialState {
   return {
     version: 7,
     farmerGiftClaimed: candidate.farmerGiftClaimed === true,
+    warmTavernUnlocked: candidate.warmTavernUnlocked === true,
     secondPlotThoughtSeen: candidate.secondPlotThoughtSeen === true,
     upgradeIntroSeen: candidate.upgradeIntroSeen === true,
     secondPlotUnlocked,
@@ -150,6 +161,10 @@ function normalizeState(raw: unknown): PostGuestTutorialState {
       ? Number.isFinite(aleAvailableDaySerial) ? Math.max(0, Math.floor(aleAvailableDaySerial)) : 0
       : null,
     honeyMeadServiceUnlocked: aleServiceUnlocked && candidate.honeyMeadServiceUnlocked === true,
+    magicalPaintHintSeen: candidate.magicalPaintHintSeen === true,
+    magicalPaintOfferDay: typeof candidate.magicalPaintOfferDay === "number" && Number.isFinite(candidate.magicalPaintOfferDay) ? candidate.magicalPaintOfferDay : null,
+    magicalPaintOffered: candidate.magicalPaintOffered === true,
+    kitchenTablePaintUses: Math.max(0, Math.floor(Number(candidate.kitchenTablePaintUses) || 0)),
     kitchenTableUpgradeLevel: Math.max(0, Math.min(3, Math.floor(Number(candidate.kitchenTableUpgradeLevel) || 0))),
   };
 }

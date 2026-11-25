@@ -1,3 +1,4 @@
+import type { ScrollViewInstance } from "react-native";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { View, TouchableOpacity, StyleSheet, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform, Image, Keyboard } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -43,7 +44,7 @@ export default function NewGame() {
   const [name, setName] = useState("");
   const [selectedAvatarId, setSelectedAvatarId] = useState<PlayerAvatarId>(DEFAULT_PLAYER_AVATAR_ID);
   const [showModal, setShowModal] = useState(false);
-  const nameSheetRef = useRef<ScrollView>(null);
+  const nameSheetRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     if (!showModal) return;
     const subscription = Keyboard.addListener("keyboardDidShow", () => {
@@ -95,6 +96,7 @@ export default function NewGame() {
       "@game:pending_next_run_intro",
       "@game:travel_state",
       "@game:merchant_shop",
+      "@game:daily_buyback",
       "@game:mailbox",
       "@tutorial:coachman_escort",
       EMBER_ROOSTER_ENCOUNTER_SEEN_KEY,
@@ -352,7 +354,7 @@ const styles = StyleSheet.create({
   sheetHandle: { width: 40, height: 4, backgroundColor: "rgba(0,0,0,0.18)", borderRadius: 2, alignSelf: "center", marginBottom: 8 },
   sheetTitle: { fontSize: 20, color: "#2C1810", fontFamily: "Oldenburg", textAlign: "center" },
   sheetSub: { fontSize: 14, color: "#8B7355", textAlign: "center" },
-  avatarRow: { flexDirection: "row", justifyContent: "center", gap: 14, marginBottom: 2 },
+  avatarRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 14, marginBottom: 2 },
   avatarChoice: {
     width: 78, height: 78, borderRadius: 39, overflow: "hidden",
     borderWidth: 2, borderColor: "rgba(44,24,16,0.18)", backgroundColor: "#2C1810",

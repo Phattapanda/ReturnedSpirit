@@ -12,11 +12,12 @@ import { GARDEN_INVENTORY_KEY, normalizeGardenInventory } from "@/src/game/taver
 
 export const TAVERN_QUEST_STATE_KEY = "@game:tavern_quests";
 
-export type TavernQuestId = "clean_guest_area" | "build_second_plot" | "serve_food" | "serve_water" | "serve_guests" | "standard_ale_ingredients";
+export type TavernQuestId = "clean_guest_area" | "build_second_plot" | "serve_food" | "serve_water" | "serve_guests" | "standard_ale_ingredients" | "rupert_coal";
 export type BrewQuestItemId = "dried_hop_cones" | "malted_barley" | "brewers_yeast";
 
 export type TavernQuestState = {
   version: 1;
+  coalQuestUnlocked: boolean;
   claimed: Record<TavernQuestId, boolean>;
   foodServed: number;
   waterServed: number;
@@ -28,7 +29,9 @@ export type TavernQuestState = {
 
 export const DEFAULT_TAVERN_QUEST_STATE: TavernQuestState = {
   version: 1,
+  coalQuestUnlocked: false,
   claimed: {
+    rupert_coal: false,
     clean_guest_area: false,
     build_second_plot: false,
     serve_food: false,
@@ -52,7 +55,9 @@ function normalizeState(raw: unknown): TavernQuestState {
   const claimed: Partial<Record<TavernQuestId, boolean>> = value.claimed && typeof value.claimed === "object" ? value.claimed : {};
   return {
     version: 1,
+    coalQuestUnlocked: value.coalQuestUnlocked === true,
     claimed: {
+      rupert_coal: claimed.rupert_coal === true,
       clean_guest_area: claimed.clean_guest_area === true,
       build_second_plot: claimed.build_second_plot === true,
       serve_food: claimed.serve_food === true,
@@ -80,6 +85,19 @@ export async function loadTavernQuestState(): Promise<TavernQuestState> {
   } catch {
     return normalizeState(null);
   }
+}
+
+export function unlockRupertCoalQuest(): Promise<TavernQuestState> {
+  const task = writeQueue.then(async () => saveState({ ...await loadTavernQuestState(), coalQuestUnlocked: true }));
+  writeQueue = task.catch(() => undefined);
+  return task;
+}
+
+export async function countRupertQuestCoal(): Promise<number> {
+  const rawBag = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+  const bag = normalizePlayerBagData(rawBag ? JSON.parse(rawBag) : DEFAULT_BAG);
+  const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+  return [...bag.slots, ...inventory].reduce((sum, item) => sum + (item?.id === "coal" ? item.quantity : 0), 0);
 }
 
 async function saveState(state: TavernQuestState): Promise<TavernQuestState> {
@@ -119,7 +137,7 @@ export function recordTavernService(kind: "food" | "water"): Promise<TavernQuest
 }
 
 export type ClaimTavernQuestResult =
-  | { ok: true; state: TavernQuestState; reward: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer"; playerBag?: ReturnType<typeof normalizePlayerBagData> }
+  | { ok: true; state: TavernQuestState; reward: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; playerBag?: ReturnType<typeof normalizePlayerBagData> }
   | { ok: false; reason: "bag_full" | "not_ready"; state: TavernQuestState };
 
 export function claimTavernQuest(id: TavernQuestId): Promise<ClaimTavernQuestResult> {
@@ -140,6 +158,35 @@ export function markAleIngredientsDialogueSeen(): Promise<TavernQuestState> {
 async function claimTavernQuestNow(id: TavernQuestId): Promise<ClaimTavernQuestResult> {
   const state = await loadTavernQuestState();
   if (state.claimed[id]) return { ok: false, reason: "not_ready", state };
+
+  if (id === "rupert_coal") {
+    if (!state.coalQuestUnlocked) return { ok: false, reason: "not_ready", state };
+    const rawBag = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+    const bag = normalizePlayerBagData(rawBag ? JSON.parse(rawBag) : DEFAULT_BAG);
+    const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+    const owned = [...bag.slots, ...inventory].reduce((sum, item) => sum + (item?.id === "coal" ? item.quantity : 0), 0);
+    if (owned < 10) return { ok: false, reason: "not_ready", state };
+    let remaining = 10;
+    const consume = <T extends { id: string; quantity: number }>(item: T | null): T | null => {
+      if (!item || item.id !== "coal" || remaining === 0) return item;
+      const taken = Math.min(item.quantity, remaining);
+      remaining -= taken;
+      return item.quantity === taken ? null : { ...item, quantity: item.quantity - taken };
+    };
+    const nextBag = { ...bag, slots: bag.slots.map(consume) };
+    const nextInventory = inventory.map(consume).filter((item): item is NonNullable<typeof item> => item !== null);
+    const { loadPostGuestTutorialState, POST_GUEST_TUTORIAL_STATE_KEY } = await import("@/src/game/post-guest-tutorial");
+    const post = await loadPostGuestTutorialState();
+    const next = { ...state, claimed: { ...state.claimed, rupert_coal: true } };
+    await AsyncStorage.multiSet([
+      [PLAYER_BAG_KEY, JSON.stringify(nextBag)],
+      [GARDEN_INVENTORY_KEY, JSON.stringify(nextInventory)],
+      [POST_GUEST_TUTORIAL_STATE_KEY, JSON.stringify({ ...post, warmTavernUnlocked: true })],
+      [TAVERN_QUEST_STATE_KEY, JSON.stringify(next)],
+    ]);
+    listeners.forEach((listener) => listener(next));
+    return { ok: true, state: next, reward: "guest_capacity", playerBag: nextBag };
+  }
 
   if (id === "standard_ale_ingredients") {
     const { loadPostGuestTutorialState } = await import("@/src/game/post-guest-tutorial");

@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -13,14 +14,16 @@ import { loadElapsedDays, loadTitheState } from "@/src/game/tithe-system";
 import { claimTavernQuest, loadTavernQuestState, markAleIngredientsDialogueSeen, repairLegacyCleanQuestReward, subscribeTavernQuests, type TavernQuestId } from "@/src/game/tavern-quest-system";
 import { DEFAULT_BAG, PLAYER_BAG_KEY, normalizePlayerBagData, type PlayerBagData } from "@/src/game/item-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { countRupertQuestCoal } from "@/src/game/tavern-quest-system";
 import { GUEST_ROOM_REQUIREMENTS, loadGuestRoomOrderAvailability } from "@/src/game/guest-room-system";
 import { UI_NOTIFICATION_DURATION_MS } from "@/src/ui/timings";
 import { hasGuestRoomUpgradeItem, loadGuestRoomState, subscribeGuestRoomState, unlockGuestRoomOffer } from "@/src/game/guest-room-system";
 
 type QuestTab = "open" | "complete";
-type QuestBookEntry = { requirements?: { label: string; owned: number; needed: number }[]; id: string; source: string; title: string; detail: string; emphasizedDetail?: string; tab: QuestTab; ready?: boolean; progress?: string; reward?: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer"; tavernQuestId?: TavernQuestId };
+type QuestBookEntry = { requirements?: { label: string; owned: number; needed: number }[]; id: string; source: string; title: string; detail: string; emphasizedDetail?: string; tab: QuestTab; ready?: boolean; progress?: string; reward?: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; tavernQuestId?: TavernQuestId };
 const NPC_ESCORT_PHASES = new Set<CoachmanEscortPhase>(["accepted", "journey", "combat", "post_combat", "city_arrival", "city_exploration"]);
 const REWARD_IMAGES: Record<NonNullable<QuestBookEntry["reward"]>, ImageSourcePropType> = {
+  guest_capacity: require("../../assets/images/questbook.png"),
   fertilizer: require("../../assets/images/fertilizer.png"),
   potion: require("../../assets/images/potion_stamina_low_grade.png"), carrot_seed: require("../../assets/images/seed_carrot.png"), copper: require("../../assets/images/coin_copper.png"), ale_upgrade: require("../../assets/images/questbook.png"), guest_rooms: require("../../assets/images/gotodormitory.png"),
 };
@@ -91,6 +94,10 @@ async function loadQuestBookEntries(): Promise<QuestBookEntry[]> {
     entries.push({ id: "tithe-debt", source: "Civil Servant", title: "Outstanding Tithe", detail: `The Civil Servant returns in ${daysRemaining} day${daysRemaining === 1 ? "" : "s"}.`, tab: "open" });
   }
   const addTavern = (id: TavernQuestId, title: string, detail: string, ready: boolean, progress: string | undefined, reward: QuestBookEntry["reward"]) => entries.push({ id: `tavern-${id}`, source: "Rupert", title, detail, tab: tavern.claimed[id] ? "complete" : "open", ready, progress, reward, tavernQuestId: id });
+  if (tavern.coalQuestUnlocked) {
+    const coal = await countRupertQuestCoal();
+    addTavern("rupert_coal", "Bring 10 coal to Rupert.", "Collect Coal in your bag or Garden Storage, then click Done to give 10 to Rupert. Reward: Guest maximum increases by 1.", coal >= 10, tavern.claimed.rupert_coal ? "10/10" : `${Math.min(10, coal)}/10`, "guest_capacity");
+  }
   addTavern("clean_guest_area", "Clean the guest area", "Talk to Rupert.", isGuestAreaComplete(post), `${Math.min(5, post.guestAreaCleanSteps)}/5`, "potion");
   addTavern("build_second_plot", "Build the second Plot", "Get the materials in the Garden and talk to Rupert.", post.secondPlotUnlocked, post.secondPlotUnlocked ? "Built" : undefined, "carrot_seed");
   if (tavern.claimed.clean_guest_area) addTavern("serve_food", "Serve food to 5 guests", "Serve meals to five guests. Water does not count.", tavern.foodServed >= 5, `${tavern.foodServed}/5`, "copper");
@@ -127,12 +134,13 @@ function QuestDetail({ entry }: { entry: QuestBookEntry }) {
 }
 
 function rewardDialog(id: TavernQuestId): StoryDialogLine[] {
+  if (id === "rupert_coal") return [{ speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "Thank you very much! A cozy, warm tavern will attract more guests." }];
   if (id === "serve_guests") return [
     { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "Wow, it’s really gotten livelier. That reminds me of the old days." },
     { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.sad, characterScale: RUPERT_DIALOG_SCALE, text: "Grieving for my late wife, I had sorely neglected the tavern." },
     { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "But she had loved that tavern. Thanks for reminding me." },
-    { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "If you like, we can fix up the rooms on the second floor so that we can host overnight guests." },
-    { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.sad, characterScale: RUPERT_DIALOG_SCALE, text: "It would be better to hire the carpenter. The rooms are in quite poor condition." },
+    { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "If you like, we can fix up the rooms on the second floor so that we can host overnight guests.", highlightedPhrases: ["fix up the rooms on the second floor", "host overnight guests"] },
+    { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.sad, characterScale: RUPERT_DIALOG_SCALE, text: "It would be better to hire the carpenter. The rooms are in quite poor condition.", highlightedPhrases: ["hire the carpenter"] },
   ];
   if (id === "standard_ale_ingredients") return [
     { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "I never thought I would start brewing beer again." },
@@ -154,7 +162,7 @@ function rewardDialog(id: TavernQuestId): StoryDialogLine[] {
   ];
 }
 
-type Props = { size?: number; disabled?: boolean; onBagUpdated?: (bag: PlayerBagData) => void; gardenTargetRef?: React.RefObject<View | null>; bagTargetRef?: React.RefObject<View | null> };
+type Props = { size?: number; disabled?: boolean; onBagUpdated?: (bag: PlayerBagData) => void; gardenTargetRef?: React.RefObject<ViewInstance | null>; bagTargetRef?: React.RefObject<ViewInstance | null> };
 export default function QuestBookButton({ size = 38, disabled = false, onBagUpdated, bagTargetRef, gardenTargetRef }: Props) {
   const { width, height } = useWindowDimensions();
   const [unlocked, setUnlocked] = useState(false), [visible, setVisible] = useState(false), [loading, setLoading] = useState(false);
@@ -162,7 +170,7 @@ export default function QuestBookButton({ size = 38, disabled = false, onBagUpda
   const [dialog, setDialog] = useState<{ lines: StoryDialogLine[]; index: number; reward: NonNullable<QuestBookEntry["reward"]> } | null>(null);
   const [flightVisible, setFlightVisible] = useState(false);
   const claimBusy = useRef(false);
-  const flightLayerRef = useRef<View>(null);
+  const flightLayerRef = useRef<ViewInstance>(null);
   const [flightReward, setFlightReward] = useState<NonNullable<QuestBookEntry["reward"]>>("potion");
   const rewardX = useRef(new Animated.Value(0)).current, rewardY = useRef(new Animated.Value(0)).current, rewardScale = useRef(new Animated.Value(1)).current, rewardOpacity = useRef(new Animated.Value(0)).current;
   async function refresh() { setEntries(await loadQuestBookEntries()); }

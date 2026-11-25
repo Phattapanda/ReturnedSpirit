@@ -21,6 +21,7 @@ type Props = {
   visible: boolean;
   line: StoryDialogLine | null;
   choices?: readonly StoryDialogChoice[];
+  choicesVertical?: boolean;
   onContinue?: () => void;
   onSkip?: () => void;
 };
@@ -37,10 +38,10 @@ function RichText({ line }: { line: StoryDialogLine }) {
   })}</Text>;
 }
 
-export default function StoryDialogOverlay({ visible, line, choices = [], onContinue, onSkip }: Props) {
+export default function StoryDialogOverlay({ visible, line, choices = [], choicesVertical = false, onContinue, onSkip }: Props) {
   if (!visible || !line) return null;
   const actions = choices.length > 0
-    ? <View style={styles.choiceRow}>{choices.map((choice) => <TouchableOpacity key={choice.label} style={styles.choiceButton} onPress={choice.onPress} activeOpacity={0.8}><Text style={styles.choiceText}>{choice.label}</Text></TouchableOpacity>)}</View>
+    ? <View style={[styles.choiceRow, choicesVertical && { flexDirection: "column" }]}>{choices.map((choice) => <TouchableOpacity key={choice.label} style={[styles.choiceButton, choicesVertical && { flex: 0, paddingHorizontal: 12, paddingVertical: 8 }]} onPress={choice.onPress} activeOpacity={0.8}><Text style={styles.choiceText}>{choice.label}</Text></TouchableOpacity>)}</View>
     : onContinue
       ? <TouchableOpacity style={styles.continueButton} onPress={onContinue} activeOpacity={0.8}><Text style={styles.continueText}>Continue</Text><Ionicons name="chevron-forward" size={16} color="#F5E6C8" style={styles.continueIcon} /></TouchableOpacity>
       : null;

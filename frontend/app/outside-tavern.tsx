@@ -11,6 +11,9 @@ import TavernLocationBar from "@/src/components/tavern-location-bar";
 import TavernLocationTransition from "@/src/components/tavern-location-transition";
 import TravelHeader from "@/src/components/travel-header";
 import CurrencyPrice from "@/src/components/currency-price";
+import BuybackStock from "@/src/components/buyback-stock";
+import { citySellPrice, sellCityItem } from "@/src/game/city-system";
+import { ITEM_ATTRIBUTE } from "@/src/game/item-system";
 import PortraitBubble, { portraitBubbleTop } from "@/src/components/portrait-bubble";
 import StoryDialogOverlay, { type StoryDialogChoice, type StoryDialogLine } from "@/src/components/story-dialog-overlay";
 import { COACHMAN_DIALOG_SCALE, DIALOG_CHARACTER_ASSETS } from "@/src/assets/dialog-character-assets";
@@ -19,6 +22,7 @@ import { useHaptics } from "@/src/feedback/haptics-provider";
 import { getCoachmanTravelStatus, getEffectiveWalkingCost, loadTravelState, payForCarriage, spendWalkingStamina, unlockNextCityAfterEscort } from "@/src/game/travel-system";
 import { DEFAULT_BAG, ITEM_CATALOG, PLAYER_BAG_KEY, normalizePlayerBagData, planAddToBag, type PlayerBagData } from "@/src/game/item-system";
 import { loadGuestState } from "@/src/game/guest-system";
+import { refreshMerchantStock } from "@/src/game/merchant-shop";
 import { areRegularGuestsUnlockedForDay, loadPostGuestTutorialState } from "@/src/game/post-guest-tutorial";
 import { MERCHANT_STOCK, prepareMerchantShop, purchaseMerchantItem, type MerchantShopState, type MerchantStockId } from "@/src/game/merchant-shop";
 import { finalizeCoachmanEscortDecline, hasCompletedCityRoadEncounter, loadCoachmanEscortState, prepareCoachmanEscortDeparture, reconsiderCoachmanEscort } from "@/src/game/coachman-escort-system";
@@ -65,7 +69,7 @@ const STOCK_IMAGES: Partial<Record<MerchantStockId, ReturnType<typeof require>>>
   mortar_and_pestle: require("../assets/images/mortar_and_pestle.png"),
 };
 
-type OutsideView = "menu" | "coachman" | "merchant" | "walk" | "receptionist";
+type OutsideView = "menu" | "coachman" | "merchant" | "merchant_sell" | "walk" | "receptionist";
 const COACHMAN_DESTINATIONS = [
   { name: "Next City", price: 15 }, { name: "Forest Entrance", price: 25 }, { name: "Coal Mine", price: 45 },
 ] as const;
@@ -88,10 +92,15 @@ export default function OutsideTavernScreen() {
   const [headerHeight, setHeaderHeight] = useState(0);
   const [portraitBottom, setPortraitBottom] = useState(0);
   const [view, setView] = useState<OutsideView>("menu");
+  const [selling, setSelling] = useState(false);
+  const sellLock = useRef(false);
   const [coachmanAvailable, setCoachmanAvailable] = useState(false);
   const [escortTutorialActive, setEscortTutorialActive] = useState(false);
   const [merchantAvailable, setMerchantAvailable] = useState(false);
   const [merchantShop, setMerchantShop] = useState<MerchantShopState | null>(null);
+  const [refreshingMerchant, setRefreshingMerchant] = useState(false);
+  const merchantRefreshLock = useRef(false);
+  const [merchantFavor, setMerchantFavor] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   React.useEffect(() => {
     if (!message) return;
@@ -222,8 +231,32 @@ export default function OutsideTavernScreen() {
   }
   async function openMerchant() {
     chooseView("merchant");
-    try { setMerchantShop(await prepareMerchantShop()); }
+    try { setMerchantShop(await prepareMerchantShop()); setMerchantFavor((await loadGuestState()).favors.merchant ?? 0); }
     catch { setMessage("The Merchant cannot show his stock right now."); }
+  }
+  async function openMerchantSell() {
+    try {
+      const raw = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+      setPlayerBag(normalizePlayerBagData(raw ? JSON.parse(raw) : DEFAULT_BAG));
+      chooseView("merchant_sell");
+    } catch { setMessage("Could not load your bag. Please try again."); }
+  }
+  async function sellToMerchant(slot: number) {
+    if (sellLock.current) return;
+    sellLock.current = true;
+    setSelling(true);
+    try {
+      const result = await sellCityItem(slot, "merchant");
+      setMessage(result.message);
+      if (result.ok) {
+        const raw = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+        setPlayerBag(normalizePlayerBagData(raw ? JSON.parse(raw) : DEFAULT_BAG));
+        setHeaderRefreshKey(value => value + 1);
+        triggerHaptic("choice");
+        audioManager.playSoundEffect("money", { maxDurationMs: 2200 });
+      }
+    } catch { setMessage("Could not sell this item. Please try again."); }
+    finally { sellLock.current = false; setSelling(false); }
   }
   async function buyItem(stockId: MerchantStockId) {
     triggerHaptic("choice"); setMessage(null);
@@ -465,12 +498,49 @@ export default function OutsideTavernScreen() {
         <TouchableOpacity style={styles.backButton} onPress={() => chooseView("menu")}><Text style={styles.backText}>Go Back</Text></TouchableOpacity>
       </View>}
       {view === "merchant" && <View style={styles.panel}>
+        <BuybackStock seller="merchant" onPurchased={async () => {
+          const raw = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+          setPlayerBag(normalizePlayerBagData(raw ? JSON.parse(raw) : DEFAULT_BAG));
+          setHeaderRefreshKey(value => value + 1);
+        }} />
+        <TouchableOpacity style={styles.backButton} onPress={() => { void openMerchantSell(); }}><Text style={styles.backText}>Sell Goods</Text></TouchableOpacity>
         <View style={styles.personRow}><Image source={MERCHANT} style={styles.personPortrait} /><View style={styles.personText}><Text style={styles.panelTitle}>My selection for today.</Text><Text style={styles.panelSubtitle}>Merchant</Text></View></View>
+        <Text style={styles.stockRemaining}>Favor: {merchantFavor}/100</Text>
+        <TouchableOpacity style={[styles.backButton, (refreshingMerchant || merchantFavor < 3) && styles.disabled]} disabled={refreshingMerchant || merchantFavor < 3 || !merchantShop} onPress={async () => {
+          if (merchantRefreshLock.current) return;
+          merchantRefreshLock.current = true;
+          setRefreshingMerchant(true);
+          try {
+            const result = await refreshMerchantStock();
+            setMerchantShop(result.shop);
+            setMerchantFavor(result.favor);
+            setMessage(result.ok ? "Selection changed. Merchant Favor decreased by 3." : "You need at least 3 Merchant Favor.");
+          } catch { setMessage("The Merchant cannot change his stock right now."); }
+          finally { merchantRefreshLock.current = false; setRefreshingMerchant(false); }
+        }}><Text style={styles.backText}>Change selection (-3 Favor)</Text></TouchableOpacity>
         {merchantShop?.stockIds.map((id) => {
           const definition = MERCHANT_STOCK[id]; const bought = merchantShop.purchased[id] ?? 0; const remaining = definition.maxPurchases - bought; const catalog = ITEM_CATALOG[id];
           return <View key={id} style={styles.stockRow}><View style={styles.stockIcon}>{stockIcon(id)}</View><View style={styles.stockText}><Text style={styles.stockName}>{catalog?.name ?? id}</Text><Text style={styles.stockDetails} numberOfLines={2}>{catalog?.description}</Text><Text style={styles.stockRemaining}>{remaining}/{definition.maxPurchases} available</Text></View><TouchableOpacity style={[styles.buyButton, remaining <= 0 && styles.disabled]} disabled={remaining <= 0} onPress={() => { void buyItem(id); }}><CurrencyPrice totalCopper={definition.priceCopper} textStyle={styles.buyPrice} /></TouchableOpacity></View>;
         })}
         <TouchableOpacity style={styles.backButton} onPress={() => chooseView("menu")}><Text style={styles.backText}>Go Back</Text></TouchableOpacity>
+      </View>}
+      {view === "merchant_sell" && <View style={styles.panel}>
+        <Text style={styles.panelTitle}>Sell Goods</Text>
+        <Text style={styles.stockDetails}>The merchant pays 50% of base value, rounded up.</Text>
+        <Text style={styles.stockDetails}>Tap an item to sell one. Equipped and quest items cannot be sold.</Text>
+        {!playerBag.slots.some(Boolean) && <Text style={styles.stockDetails}>Your bag is empty.</Text>}
+        {playerBag.slots.map((item, slot) => {
+          if (!item) return null;
+          const blocked = !!item.equipped || (ITEM_CATALOG[item.id]?.attributes ?? []).includes(ITEM_ATTRIBUTE.QUEST_ITEM);
+          return <View key={slot} style={styles.stockRow}>
+            <View style={styles.stockText}><Text style={styles.stockName}>{item.quantity}× {item.name}</Text></View>
+            <TouchableOpacity style={[styles.buyButton, (blocked || selling) && styles.disabled]} disabled={blocked || selling} onPress={() => { void sellToMerchant(slot); }}>
+              <Text style={styles.buyPrice}>Sell 1</Text>
+              <CurrencyPrice totalCopper={citySellPrice(item)} textStyle={styles.buyPrice} />
+            </TouchableOpacity>
+          </View>;
+        })}
+        <TouchableOpacity style={[styles.backButton, selling && styles.disabled]} disabled={selling} onPress={() => chooseView("merchant")}><Text style={styles.backText}>Go Back</Text></TouchableOpacity>
       </View>}
     </ScrollView>
     <Modal visible={forestTravelConfirmationMode !== null} transparent animationType="fade" onRequestClose={() => { if (!forestTravelBusy) setForestTravelConfirmationMode(null); }}>

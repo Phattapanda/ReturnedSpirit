@@ -22,7 +22,7 @@ export type RoomUpgrade = {
   completed:   boolean;
 };
 
-export const SLEEP_STAMINA_SPEND_REQUIRED = 10;
+export const SLEEP_STAMINA_SPEND_REQUIRED = 1;
 
 export const ROOM_UPGRADES_DEFAULT: RoomUpgrade[] = [
   {

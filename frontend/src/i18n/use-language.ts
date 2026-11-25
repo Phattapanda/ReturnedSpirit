@@ -28,6 +28,8 @@ export function translateDisplay(text: string, locale: GameLanguage): string {
   const trimmed = text.trim();
   const translated = dictionary[trimmed];
   if (translated !== undefined) return text.replace(trimmed, translated);
+  const wolfWelcome = trimmed.match(/^Welcome back, (.+)\. I heard the news! You defeated a Wild Wolf on your own!$/s);
+  if (wolfWelcome) return text.replace(trimmed, `Willkommen zurück, ${wolfWelcome[1]}. Ich habe die Neuigkeiten gehört! Du hast ganz allein einen wilden Wolf besiegt!`);
   if (/^\d+ (?:Gold|Silver|Copper) Coins?(?: · \d+ (?:Gold|Silver|Copper) Coins?)+$/.test(trimmed)) {
     return text.replace(trimmed, trimmed.split(" · ").map(part => translateDisplay(part, locale)).join(" · "));
   }

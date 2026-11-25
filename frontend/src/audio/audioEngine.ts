@@ -19,7 +19,7 @@ import { loadGameSettings } from '@/src/settings/game-settings';
 
 export type ThemeKey = 'main-menu' | 'main-menu-feathered-banner' | 'main-menu-marketgate-riot' | 'main-menu-stonegate-dance'
   | 'kitchen' | 'garden' | 'dining' | 'dining-dawn' | 'dormitory-morning' | 'dormitory-evening'
-  | 'adventurers-guild' | 'merchant-guild' | 'artisans-quarter' | 'forest'
+  | 'adventurers-guild' | 'merchant-guild' | 'artisans-quarter' | 'market' | 'forest'
   | 'battle-over50' | 'battle-under50' | 'rest-area' | 'boss-battle' | null;
 export type LocationKey = 'main-menu' | 'kitchen' | 'garden' | 'dining' | 'dormitory' | null;
 export type TimeOfDayKey = 'morning' | 'evening';
@@ -42,6 +42,7 @@ const THEME_SOURCES: Record<NonNullable<ThemeKey>, number> = {
   'adventurers-guild':  require('../../assets/audio/adventurers_guild_theme.mp3'),
   'merchant-guild':     require('../../assets/audio/merchant_guild_theme.mp3'),
   'artisans-quarter':   require('../../assets/audio/artisans_quarter_theme.mp3'),
+  market:               require('../../assets/audio/Market-Theme.mp3'),
   forest:               require('../../assets/audio/forest_theme.mp3'),
   'battle-over50':      require('../../assets/audio/battle_theme_over50.mp3'),
   'battle-under50':     require('../../assets/audio/battle_theme_under50.mp3'),
@@ -78,6 +79,7 @@ const SFX_SOURCES: Record<string, number> = {
   'deep-monster-growl': require('../../assets/audio/deep-monster-growl.mp3'),
   'sword-hit':          require('../../assets/audio/sword_hit.mp3'),
   'sword-miss':         require('../../assets/audio/sword_miss.mp3'),
+  'running': require('../../assets/audio/running.mp3'),
   'combat-impact':      require('../../assets/audio/combat_impact.mp3'),
   'attack-miss':        require('../../assets/audio/attack_miss.mp3'),
   action:               require('../../assets/audio/action.mp3'),

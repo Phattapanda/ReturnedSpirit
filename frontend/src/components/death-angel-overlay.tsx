@@ -1,3 +1,4 @@
+import { getDeathAvatarSource } from "@/src/assets/death-avatar-assets";
 import React, { useEffect, useRef, useState } from "react";
 import { useEventListener } from "expo";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -14,15 +15,11 @@ import { PLAYER_STATS_KEY, normalizePlayerStats } from "@/src/game/player-stats"
 const MEETING_DEATH_VIDEO = require("../../assets/video/meeting_death.mp4");
 const REBIRTH_VIDEO = require("../../assets/video/rebirth.mp4");
 const MEETING_DEATH_BACKGROUND = require("../../assets/images/meeting_death.webp");
-const DEATH_AVATARS = {
-  1: require("../../assets/images/avatar1_death.jpeg"),
-  2: require("../../assets/images/avatar2_death.jpeg"),
-  3: require("../../assets/images/avatar3_death.jpeg"),
-} as const;
 const AVATAR_CHOICES = {
   1: require("../../assets/images/avatar1_normal.png"),
   2: require("../../assets/images/avatar2_normal.png"),
   3: require("../../assets/images/avatar3_normal.png"),
+  4: require("../../assets/images/avatar4_normal.png"),
 } as const;
 
 type DeathPhase = "death" | "meeting_video" | "karma" | "rebirth_video" | "avatar";
@@ -61,6 +58,7 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
   const phaseRef = useRef<DeathPhase>("death");
   const [phase, setPhaseState] = useState<DeathPhase>("death");
   const [avatarId, setAvatarId] = useState<PlayerAvatarId>(1);
+  const [avatarLevel, setAvatarLevel] = useState(1);
   const [avatarReady, setAvatarReady] = useState(false);
   const [runBaseUpgrades, setRunBaseUpgrades] = useState(0);
   const [showNewRun, setShowNewRun] = useState(false);
@@ -114,7 +112,9 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
     let mounted = true;
     void Promise.all([AsyncStorage.getItem(PLAYER_AVATAR_KEY), AsyncStorage.getItem(PLAYER_STATS_KEY)]).then(([rawAvatar, rawStats]) => {
       if (!mounted) return;
-      setRunBaseUpgrades(normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null).runBaseUpgrades);
+      const stats = normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null);
+      setRunBaseUpgrades(stats.runBaseUpgrades);
+      setAvatarLevel(stats.level);
       setAvatarId(normalizePlayerAvatarId(rawAvatar));
       setAvatarReady(true);
       timerRef.current = setTimeout(() => {
@@ -167,7 +167,7 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
 
   return <View style={styles.overlay}>
     {phase === "death" && avatarReady ? <Animated.View style={[styles.deathScene, { paddingTop: insets.top + 22, paddingBottom: insets.bottom + 22, opacity: deathOpacity }]}>
-      <Image source={DEATH_AVATARS[avatarId]} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <Image source={getDeathAvatarSource(avatarId, avatarLevel)} style={StyleSheet.absoluteFill} resizeMode="contain" />
       <Text style={[styles.death, { position: "absolute", bottom: insets.bottom + 28, left: 14, right: 14, textShadowColor: "#000", textShadowRadius: 8 }]}>YOU DIED</Text>
     </Animated.View> : null}
 
@@ -227,7 +227,7 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
     {phase === "avatar" ? <View style={[styles.avatarScene, { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 28 }]}>
       <Text style={styles.avatarTitle}>Choose your next life</Text>
       <View style={styles.avatarChoices}>
-        {([1, 2, 3] as const).map((choice) => <TouchableOpacity key={choice} style={styles.avatarButton} disabled={busy || avatarCommitted} onPress={() => chooseAvatar(choice)} activeOpacity={0.8}>
+        {([1, 2, 3, 4] as const).map((choice) => <TouchableOpacity key={choice} style={styles.avatarButton} disabled={busy || avatarCommitted} onPress={() => chooseAvatar(choice)} activeOpacity={0.8}>
           <Image source={AVATAR_CHOICES[choice]} style={styles.avatarImage} resizeMode="cover" />
         </TouchableOpacity>)}
       </View>

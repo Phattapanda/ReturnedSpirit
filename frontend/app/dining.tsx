@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native";
 import ItemGradeBadge from "@/src/components/item-grade-badge";
 import { consumeStoredWater, loadWaterStorage } from "@/src/game/water-storage";
 import WaterLocationHeading from "@/src/components/water-location-heading";
@@ -369,10 +370,10 @@ export default function DiningScreen() {
   const transferScale = useRef(new RNAnimated.Value(1)).current;
   const transferOpacity = useRef(new RNAnimated.Value(0)).current;
   const [transferAboveDialog, setTransferAboveDialog] = useState(false);
-  const rootRef = useRef<View>(null);
-  const bagButtonRef = useRef<View>(null);
-  const gardenNavButtonRef = useRef<View>(null);
-  const currencyTargetRef = useRef<View>(null);
+  const rootRef = useRef<ViewInstance>(null);
+  const bagButtonRef = useRef<ViewInstance>(null);
+  const gardenNavButtonRef = useRef<ViewInstance>(null);
+  const currencyTargetRef = useRef<ViewInstance>(null);
   const civilServantAnchorRef = useRef<GuestServiceSourcePoint | null>(null);
   const [portraitRowWidth, setPortraitRowWidth] = useState(W);
   const [playerPortraitFrame, setPlayerPortraitFrame] = useState({ x: 0, y: 0, width: 96, height: 96 });
@@ -563,7 +564,7 @@ export default function DiningScreen() {
   }
 
   function measureViewCenter(
-    ref: React.RefObject<View | null>,
+    ref: React.RefObject<ViewInstance | null>,
     fallback: GuestServiceSourcePoint,
   ): Promise<GuestServiceSourcePoint> {
     return new Promise((resolve) => {
@@ -709,7 +710,7 @@ export default function DiningScreen() {
   }
 
   function tutorialPortraitSource(portrait: TutorialPortrait): ImageSourcePropType {
-    if (portrait === "player") return getPlayerDialogCharacter(playerAvatarId, getDialogExpressionForStamina(staminaCurrent), getPlayerAvatarForStamina(playerAvatarId, staminaCurrent));
+    if (portrait === "player") return getPlayerDialogCharacter(playerAvatarId, getDialogExpressionForStamina(staminaCurrent), getPlayerAvatarForStamina(playerAvatarId, staminaCurrent, playerStats.level), playerStats.level);
     if (portrait === "old_farmer") return DIALOG_CHARACTER_ASSETS.oldFarmer;
     if (portrait === "coachman") return DIALOG_CHARACTER_ASSETS.coachman;
     if (portrait === "merchant") return DIALOG_CHARACTER_ASSETS.merchant;
@@ -961,12 +962,16 @@ export default function DiningScreen() {
   }
 
   const waterServicePending = useRef(false);
+  const [emptyWaterPulse, setEmptyWaterPulse] = useState(0);
   async function payForWaterService() {
     if (waterServicePending.current) return false;
     waterServicePending.current = true;
     try {
       if (tavernBeverage.id !== "water") return true;
-      if (await consumeStoredWater(1)) return true;
+      if (await consumeStoredWater(1)) {
+        if ((await loadWaterStorage()).amount === 0) setEmptyWaterPulse(value => value + 1);
+        return true;
+      }
       showPlayerThought("I need to get more water");
       return false;
     } finally { waterServicePending.current = false; }
@@ -1632,7 +1637,7 @@ export default function DiningScreen() {
             </View>
           </View>
         </View>
-        <WaterLocationHeading name="Dining Hall" />
+        <WaterLocationHeading name="Dining Hall" emptyPulse={emptyWaterPulse} />
       </View>
 
       <ScrollView
@@ -1653,7 +1658,7 @@ export default function DiningScreen() {
             activeOpacity={0.8}
           >
             <Image
-              source={getPlayerAvatarForStamina(playerAvatarId, staminaCurrent)}
+              source={getPlayerAvatarForStamina(playerAvatarId, staminaCurrent, playerStats.level)}
               style={[styles.circleImg, styles.playerPortraitImage]}
               resizeMode="cover"
               resizeMethod="resize"
@@ -1671,7 +1676,7 @@ export default function DiningScreen() {
           </View>
 
           <View ref={bagButtonRef} collapsable={false}>
-            <BagIconButton
+            <BagIconButton bag={playerBag}
               unlocked={playerBag.unlocked}
               bagId={playerBag.bagId}
               onPress={() => setBagOpen(true)}

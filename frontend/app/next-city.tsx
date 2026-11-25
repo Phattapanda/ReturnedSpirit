@@ -1,3 +1,9 @@
+import { MAGICAL_PAINT_DIALOG, acknowledgeMagicalPaintHint, refreshMagicalPaintOffer } from "@/src/game/magical-paint";
+import { buyCarpenterCrate } from "@/src/game/carpenter-crates";
+import { CRATE_DEFINITIONS } from "@/src/game/kitchen-small-crate";
+import { PLAYER_STATS_KEY, normalizePlayerStats } from "@/src/game/player-stats";
+import EllieStoryEvent from "@/src/components/ellie-story-event";
+import { loadEllieStory } from "@/src/game/ellie-story";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -5,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import BuybackStock from "@/src/components/buyback-stock";
 
 import { useAudioManager } from "@/src/audio/AudioProvider";
 import type { ThemeKey } from "@/src/audio/audioEngine";
@@ -17,6 +24,7 @@ import {
   BLACKSMITH_SMELTING_RECIPES, BLACKSMITH_TOOL_UPGRADE_RECIPES, CITY_BUY_PRICES, GUILD_PROCESSING_FEE_PER_CARCASS, MERCHANT_CONTRACTS, QUESTS, SUPPORTERS, abortMerchantContract, abortQuest, acceptMerchantContract, acceptQuest, buyBulkShipment,
   adventurerPromotionAvailable, adventurerRank, beginAdventurerPromotionExam, buyCityItem, buyCityMarketItem, buyTempleBlessing, completeAdventurerPromotionExam, completeMerchantAptitudeTest, fulfillMerchantContract, guildRank, hasMerchantAptitudePouch, hireSupporter,
   markMerchantContractTierDialogSeen, markMerchantGuildIntroductionSeen,
+  unlockTailorShop, upgradeBagStackSize, tailorUpgradeLeatherCost, tailorUpgradeManaCost, TAILOR_MAX_STACK_SIZE,
   citySellPrice, getQuestDefinition, isMerchantContractReadyToTurnIn, isQuestReadyToTurnIn, loadCityState, merchantBulkQuantity, merchantContractDaysRemaining, merchantContractDuration, merchantContractLimit, merchantPrice, performBlacksmithRecipe, processGuildCarcasses, processTutorialWildWolf, receiveTempleTreatment, repairCityItem,
   sellCityItem, tanMaterial, turnInQuest, type CityState, type QuestId, type SupporterId,
   type BlacksmithRecipe, type MerchantContractId, type TempleBlessingId,
@@ -62,6 +70,11 @@ const SUPPORTER_IMAGES: Record<SupporterId, ImageSourcePropType> = {
   cleric: require("../assets/images/porter_cleric.png"), botanist: require("../assets/images/porter_botanist.png"),
 };
 const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
+  crate2: require("../assets/images/crate2.png"),
+  crate3: require("../assets/images/crate3.png"),
+  magical_paint: require("../assets/images/magical_paint.png"),
+  standard_fertilizer: require("../assets/images/fertilizer.png"),
+  premium_fertilizer: require("../assets/premiumfertilizer.png"),
   recipe: require("../assets/images/recipe.png"),
   alchemy_recipe: require("../assets/images/alchemy_recipe.png"),
   potato: require("../assets/images/potato.png"), carrot: require("../assets/images/carrot.png"), onion: require("../assets/images/onion.png"),
@@ -93,11 +106,12 @@ const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
   seed_spinach: require("../assets/images/seed_spinach.png"), seed_tomato: require("../assets/images/seed_tomato.png"), seed_pumpkin: require("../assets/images/seed_pumpkin.png"),
 };
 
-type ViewId = "city" | "market" | "food" | "general" | "sell" | "fish" | "notice_board" | "minstrels" | "artisan" | "blacksmith" | "blacksmith_buy" | "smelting" | "tool_upgrades" | "repair" | "tannery" | "carpenter" | "furniture" | "guild" | "expedition_shop" | "support" | "processing" | "quests" | "merchant" | "bulk" | "imports" | "contracts" | "temple" | "healing" | "blessings" | "holy_goods" | "alchemy_recipes" | "holy_sister" | "side_alley";
-const PARENT: Partial<Record<ViewId, ViewId>> = { market: "city", food: "market", general: "market", sell: "general", fish: "market", notice_board: "market", minstrels: "market", artisan: "city", blacksmith: "artisan", blacksmith_buy: "blacksmith", smelting: "blacksmith", tool_upgrades: "blacksmith", repair: "blacksmith", tannery: "artisan", carpenter: "artisan", furniture: "carpenter", guild: "city", expedition_shop: "guild", support: "guild", processing: "guild", quests: "guild", merchant: "city", bulk: "merchant", imports: "merchant", contracts: "merchant", temple: "city", healing: "temple", blessings: "temple", holy_goods: "temple", alchemy_recipes: "temple", holy_sister: "temple", side_alley: "city" };
-const ARTISAN_VIEWS: readonly ViewId[] = ["artisan", "blacksmith", "blacksmith_buy", "smelting", "tool_upgrades", "repair", "tannery", "carpenter", "furniture"];
+type ViewId = "city" | "market" | "food" | "general" | "sell" | "fish" | "notice_board" | "minstrels" | "artisan" | "blacksmith" | "blacksmith_buy" | "smelting" | "tool_upgrades" | "repair" | "tannery" | "tailor" | "carpenter" | "furniture" | "guild" | "expedition_shop" | "support" | "processing" | "quests" | "merchant" | "bulk" | "imports" | "contracts" | "temple" | "healing" | "blessings" | "holy_goods" | "alchemy_recipes" | "holy_sister" | "side_alley";
+const PARENT: Partial<Record<ViewId, ViewId>> = { market: "city", food: "market", general: "market", sell: "general", fish: "market", notice_board: "market", minstrels: "market", artisan: "city", blacksmith: "artisan", blacksmith_buy: "blacksmith", smelting: "blacksmith", tool_upgrades: "blacksmith", repair: "blacksmith", tannery: "artisan", tailor: "artisan", carpenter: "artisan", furniture: "carpenter", guild: "city", expedition_shop: "guild", support: "guild", processing: "guild", quests: "guild", merchant: "city", bulk: "merchant", imports: "merchant", contracts: "merchant", temple: "city", healing: "temple", blessings: "temple", holy_goods: "temple", alchemy_recipes: "temple", holy_sister: "temple", side_alley: "city" };
+const ARTISAN_VIEWS: readonly ViewId[] = ["artisan", "blacksmith", "blacksmith_buy", "smelting", "tool_upgrades", "repair", "tannery", "tailor", "carpenter", "furniture"];
 const ADVENTURERS_GUILD_VIEWS: readonly ViewId[] = ["guild", "expedition_shop", "support", "processing", "quests"];
 const MERCHANT_GUILD_VIEWS: readonly ViewId[] = ["merchant", "bulk", "imports", "contracts"];
+const MARKET_VIEWS: readonly ViewId[] = ["city", "market", "food", "general", "sell", "fish", "notice_board", "minstrels"];
 const GENERAL = [{ id: "rope", price: 12 }, { id: "cloth", price: 22 }, { id: "empty_bottle", price: 12 }, { id: "bag3", price: 400 }];
 const FARM_SHOP = ["egg", "fish", "white_meat", "red_meat", "seed_lettuce", "seed_cucumber", "seed_spinach", "seed_tomato", "seed_pumpkin", "standard_fertilizer", "premium_fertilizer"] as const;
 const EXPEDITION_SHOP = [{ id: "torch", price: 30 }, { id: "return_bell", price: 77 }];
@@ -189,7 +203,7 @@ function merchantGuildIntroductionLines(
   const receptionist = (text: string, highlightedPhrases?: readonly string[]): StoryDialogLine => ({
     speaker: "Merchant Guild Receptionist",
     portrait: MERCHANT_GUILD_RECEPTIONIST_DIALOG,
-    characterScale: 0.8,
+    characterScale: 1,
     text,
     highlightedPhrases,
   });
@@ -247,6 +261,8 @@ export default function NextCityScreen() {
   const floatingMessageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shopActionQueue = useRef<Promise<void>>(Promise.resolve());
   const [city, setCity] = useState<CityState | null>(null); const [bag, setBag] = useState<PlayerBagData>(DEFAULT_BAG); const [runs, setRuns] = useState(1);
+  const [ellieVisit, setEllieVisit] = useState(0);
+  const [ellieMet, setEllieMet] = useState(false);
   const [karmaPoints, setKarmaPoints] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [escortPhase, setEscortPhase] = useState<CoachmanEscortPhase>("city_arrival");
@@ -280,7 +296,6 @@ export default function NextCityScreen() {
   const [guestRoomThanksVisible, setGuestRoomThanksVisible] = useState(false);
   const [guestRoomUpgradeDialog, setGuestRoomUpgradeDialog] = useState<{ kind: "offer" | "handover"; index: number } | null>(null);
   const [carpenterDialogIndex, setCarpenterDialogIndex] = useState<number | null>(null);
-  const previousCityTheme = useRef<ThemeKey>(null);
   const minstrelPurchasePending = useRef(false);
   const stopMinstrelTrack = audio.stopMinstrelTrack;
   useEffect(() => () => { if (floatingMessageTimer.current) clearTimeout(floatingMessageTimer.current); }, []);
@@ -296,7 +311,7 @@ export default function NextCityScreen() {
       AsyncStorage.getItem(PLAYER_BAG_KEY),
       loadProgressionState(),
       loadCoachmanEscortState(),
-      AsyncStorage.multiGet(["@game:player_name", PLAYER_AVATAR_KEY, "@game:stamina"]),
+      AsyncStorage.multiGet(["@game:player_name", PLAYER_AVATAR_KEY, "@game:stamina", PLAYER_STATS_KEY]),
       loadTavernQuestState(),
       loadMinstrelState(),
       loadGuestState(),
@@ -307,6 +322,7 @@ export default function NextCityScreen() {
     ]);
     const avatarId = normalizePlayerAvatarId(playerData[1][1]);
     const stamina = Math.max(0, Number.parseInt(playerData[2][1] ?? "60", 10) || 0);
+    setEllieMet(!!(await loadEllieStory()));
     setCity(state);
     setBag(rawBag ? normalizePlayerBagData(JSON.parse(rawBag)) : { ...DEFAULT_BAG, slots: [...DEFAULT_BAG.slots] });
     setKarmaPoints(progression.karmaPoints);
@@ -314,35 +330,35 @@ export default function NextCityScreen() {
     setGuildIntroductionSeen(escort.guildIntroductionSeen);
     setPlayerName(playerData[0][1]?.trim() || "Adventurer");
     setPlayerAvatarId(avatarId);
-    setPlayerDialogPortrait(getPlayerDialogCharacter(avatarId, getDialogExpressionForStamina(stamina), DIALOG_CHARACTER_ASSETS.avatar1.normal));
+    setPlayerDialogPortrait(getPlayerDialogCharacter(avatarId, getDialogExpressionForStamina(stamina), DIALOG_CHARACTER_ASSETS.avatar1.normal, normalizePlayerStats(playerData[3][1] ? JSON.parse(playerData[3][1]) : null).level));
     setPlayerDialogScale(getPlayerDialogScale(avatarId, getDialogExpressionForStamina(stamina)));
     setTavernQuests(loadedTavernQuests);
     setMinstrelState(loadedMinstrels);
     setCurrentDay(guestState.calendarDaySerial);
     setSpicesCrafted(discoveredRecipes.includes("spices"));
     setWorkshopState(loadedWorkshop);
-    setPostGuestState(loadedPostGuestState);
+    setPostGuestState(await refreshMagicalPaintOffer(guestState.calendarDaySerial));
     setGuestRoomState(await advanceGuestRoomState(guestState.calendarDaySerial).catch(() => loadedGuestRooms));
     if (state.merchantRegistered && state.merchantContractTierUnlocked && !state.merchantContractTierDialogSeen) setMerchantTierDialogVisible(true);
     if (escort.phase === "city_arrival") setArrivalDialogIndex((current) => current ?? 0);
     if (params.arrival === "walk" && !escort.walkingArrivalGuardSeen) setCityGuardDialogIndex((current) => current ?? 0);
   }, [params.arrival, setArrivalDialogIndex, setCity, setCityGuardDialogIndex, setMerchantTierDialogVisible]);
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => { setEllieVisit(n => n + 1); void refresh(); }, [refresh]));
   const cityTheme: ThemeKey = ARTISAN_VIEWS.includes(view)
     ? "artisans-quarter"
     : ADVENTURERS_GUILD_VIEWS.includes(view)
       ? "adventurers-guild"
       : MERCHANT_GUILD_VIEWS.includes(view)
         ? "merchant-guild"
-        : null;
-  const inMinstrels = view === "minstrels";
+        : MARKET_VIEWS.includes(view) ? "market" : null;
+  const minstrelOverridesTheme = view === "minstrels" && minstrelPlayback === "playing";
   // Sub-locations share a music region. Do not restart a pending fade/load
   // when navigating between locations that use the same theme.
   useFocusEffect(useCallback(() => {
-    if (inMinstrels) return;
+    if (minstrelOverridesTheme) return;
     if (cityTheme) crossfadeCityTheme(cityTheme, 650);
     else stopCityTheme(650);
-  }, [cityTheme, crossfadeCityTheme, stopCityTheme, inMinstrels]));
+  }, [cityTheme, crossfadeCityTheme, stopCityTheme, minstrelOverridesTheme]));
   useEffect(() => {
     const inAdventurersGuild = view === "guild" || view === "expedition_shop" || view === "support" || view === "processing" || view === "quests";
     if (inAdventurersGuild && city && adventurerPromotionAvailable(city) && promotionDialogIndex === null && guildDialogIndex === null) {
@@ -352,15 +368,11 @@ export default function NextCityScreen() {
   function open(next: ViewId) {
     if (next === "merchant" && !guildIntroductionSeen) return;
     if (next === "minstrels") {
-      previousCityTheme.current = audio.currentThemeKey;
-      audio.stopGameplayMusic(0);
       if (!minstrelState.introduced) setMinstrelDialogIndex(0);
     } else if (view === "minstrels") {
       audio.stopMinstrelTrack();
       setActiveMinstrelSong(null);
       setMinstrelPlayback("stopped");
-      if (previousCityTheme.current) audio.crossfadeTo(previousCityTheme.current, 650);
-      previousCityTheme.current = null;
     }
     setMessage(null);
     setThought(null);
@@ -494,9 +506,9 @@ export default function NextCityScreen() {
     { speaker: "Receptionist", portrait: RECEPTIONIST, characterScale: 1, text: "To advance, you must show that you can defeat 3 Ember Roosters." },
   ], []);
   const cityGuardLines = useMemo<StoryDialogLine[]>(() => [
-    { speaker: "City Guard", portrait: DIALOG_CHARACTER_ASSETS.cityGuard, characterScale: 0.8, text: "Stop right there. What are you carrying?" },
-    { speaker: playerName, portrait: playerDialogPortrait, playerPortrait: true, characterScale: playerAvatarId === 3 ? playerDialogScale * 0.9 : playerDialogScale, characterAspectRatio: getPlayerDialogAspectRatio(playerAvatarId), text: "A wild wolf attacked me on the way here. This is its carcass." },
-    { speaker: "City Guard", portrait: DIALOG_CHARACTER_ASSETS.cityGuard, characterScale: 0.8, text: "A wild wolf on the paths? Take the carcass to the Adventurers' Guild and report the incident there." },
+    { speaker: "City Guard", portrait: DIALOG_CHARACTER_ASSETS.cityGuard, characterScale: 1, text: "Stop right there. What are you carrying?" },
+    { speaker: playerName, portrait: playerDialogPortrait, playerPortrait: true, characterScale: playerDialogScale, characterAspectRatio: getPlayerDialogAspectRatio(playerAvatarId), text: "A wild wolf attacked me on the way here. This is its carcass." },
+    { speaker: "City Guard", portrait: DIALOG_CHARACTER_ASSETS.cityGuard, characterScale: 1, text: "A wild wolf on the paths? Take the carcass to the Adventurers' Guild and report the incident there." },
   ], [playerAvatarId, playerDialogPortrait, playerDialogScale, playerName]);
   const minstrelIntroductionLines = useMemo<StoryDialogLine[]>(() => [
     { text: "You are walking towards a group with musical instruments." },
@@ -529,6 +541,7 @@ export default function NextCityScreen() {
     const song = MINSTREL_SONGS.find((entry) => entry.id === songId);
     if (!song) return;
     const restart = activeMinstrelSong !== songId || minstrelPlayback !== "paused";
+    audio.stopGameplayMusic(0);
     audio.playMinstrelTrack(song.audioKey, restart);
     setActiveMinstrelSong(songId);
     setMinstrelPlayback("playing");
@@ -658,7 +671,7 @@ export default function NextCityScreen() {
   const adventurersGuildUnlocked = guildIntroductionSeen || escortPhase === "city_exploration" || escortPhase === "complete";
   const merchantViews: ViewId[] = ["merchant", "bulk", "imports", "contracts"];
   const templeViews: ViewId[] = ["temple", "healing", "blessings", "holy_goods", "alchemy_recipes", "holy_sister"];
-  const background = ARTISAN_VIEWS.includes(view) ? ARTISAN_BACKGROUND : ADVENTURERS_GUILD_VIEWS.includes(view) ? ADVENTURERS_GUILD_BACKGROUND : merchantViews.includes(view) ? MERCHANT_GUILD_BACKGROUND : templeViews.includes(view) ? TEMPLE_BACKGROUND : MARKET_BACKGROUND;
+  const background = view === "side_alley" && ellieMet ? require("../assets/images/side_alley.webp") : ARTISAN_VIEWS.includes(view) ? ARTISAN_BACKGROUND : ADVENTURERS_GUILD_VIEWS.includes(view) ? ADVENTURERS_GUILD_BACKGROUND : merchantViews.includes(view) ? MERCHANT_GUILD_BACKGROUND : templeViews.includes(view) ? TEMPLE_BACKGROUND : MARKET_BACKGROUND;
   const carpenterDialogLines: StoryDialogLine[] = [
     { speaker: "Carpenter", text: "Hi, what can we do for you?" },
     { speaker: playerName, text: "Good day. I heard I could commission you to create an alchemist's workspace.", portrait: playerDialogPortrait, playerPortrait: true, characterScale: playerDialogScale },
@@ -772,13 +785,47 @@ export default function NextCityScreen() {
   }
 
   function content() {
+    if (view === "tailor" && city?.tailorUnlocked) {
+      const cost = tailorUpgradeLeatherCost(bag);
+      const manaCost = tailorUpgradeManaCost(bag);
+      const mana = bag.slots.reduce((sum, item) => sum + (item?.id === "stone_mana" ? item.quantity : 0), 0);
+      const leather = bag.slots.reduce((sum, item) => sum + (item?.id === "leather" ? item.quantity : 0), 0);
+      const maxed = bag.maxStackSize >= TAILOR_MAX_STACK_SIZE;
+      return <>
+        <Text style={styles.sectionTitle}>Tailor Shop</Text>
+        <Text style={styles.note}>Increase the maximum number of stackable items per bag slot. Your upgrades remain when you buy a larger bag.</Text>
+        <View style={styles.quest}>
+          <Text style={styles.stockName}><Text>Maximum stack size</Text>: {bag.maxStackSize} / {TAILOR_MAX_STACK_SIZE}</Text>
+          {maxed ? <Text style={styles.note}>Maximum stack size reached.</Text> : <>
+            <View style={styles.smithRecipeMain}>
+              <View style={styles.iconBox}><ItemIcon id="leather" /></View>
+              <View style={styles.stockText}>
+                <Text style={styles.stockName}>{cost}× <Text>Leather</Text></Text>
+                <Text style={styles.stockDescription}><Text>In bag</Text>: {leather} / {cost}</Text>
+                <Text style={styles.stockDescription}>{bag.maxStackSize} → {Math.min(TAILOR_MAX_STACK_SIZE, bag.maxStackSize + (manaCost > 0 ? 2 : 1))}</Text>
+              </View>
+            </View>
+            {manaCost > 0 && <View style={styles.smithRecipeMain}>
+              <View style={styles.iconBox}><ItemIcon id="stone_mana" /></View>
+              <View style={styles.stockText}>
+                <Text style={styles.stockName}>{manaCost}× <Text>Mana Stone</Text></Text>
+                <Text style={styles.stockDescription}><Text>In bag</Text>: {mana} / {manaCost}</Text>
+              </View>
+            </View>}
+            <TouchableOpacity disabled={busy || !bag.unlocked || leather < cost || mana < manaCost} style={[styles.wideButton, (busy || !bag.unlocked || leather < cost || mana < manaCost) && styles.disabled]} onPress={() => { void action(upgradeBagStackSize); }}>
+              <Text style={styles.wideButtonText}>{manaCost > 0 ? "Upgrade stack size +2" : "Upgrade stack size +1"}</Text>
+            </TouchableOpacity>
+          </>}
+        </View>
+      </>;
+    }
     if (view === "city") return <>{nav("The Market Square", "Food, general goods, notices & Minstrels", "market")}{nav("The Artisan District", "Blacksmith, Tannery & Craftsmen's Quarter", "artisan")}{nav("Adventurers' Guild", adventurersGuildUnlocked ? "Bounties, supporters and monster processing" : "Report a monster incident to gain access", adventurersGuildUnlocked ? "guild" : undefined, !adventurersGuildUnlocked)}{nav("Merchant's Guild", guildIntroductionSeen ? "Bulk orders, imports and trade contracts" : "Visit the Adventurers' Guild first", guildIntroductionSeen ? "merchant" : undefined, !guildIntroductionSeen)}{nav("Temple", "Temple of the Returning Light", "temple")}{nav("Side Alley", "A dark and unwelcoming passage", "side_alley")}</>;
     if (view === "market") {
       const generalGoodsOpen = bag.bagId === "bag2" || bag.bagId === "bag3";
       return <><Text style={styles.sectionTitle}>The Market Square</Text>{nav("Food Stall", "Fresh vegetables and herbs", "food")}{nav("General Goods", generalGoodsOpen ? "Tools, supplies and bag expansions" : "Currently closed", generalGoodsOpen ? "general" : undefined, !generalGoodsOpen)}{nav("Farm Shop", "Eggs, meat and seeds", "fish")}{nav("Town Notice Board", "Notices and announcements from around the city", "notice_board")}{nav("Listening to the Minstrels", "Unlock songs and listen to music from distant cultures", "minstrels")}</>;
     }
     if (view === "food") return <><Text style={styles.sectionTitle}>Food Stall</Text><Text style={styles.note}>Up to 9 of each product may be purchased per week. Stock resets every Monday.</Text>{wallet}{visibleFoodStock.map((id) => buyRow({ id, price: CITY_BUY_PRICES[id] ?? 10, shop: "food", weeklyLimit: 9 }))}{driedHopConesAvailable ? brewQuestBuyRow("dried_hop_cones", 15) : null}</>;
-    if (view === "general") return <><Text style={styles.sectionTitle}>General Goods</Text>{GENERAL.filter((item) => item.id !== "bag3" || bag.bagId !== "bag3").map(buyRow)}{tavernQuests.claimed.serve_water && !tavernQuests.purchasedBrewItems.malted_barley ? brewQuestBuyRow("malted_barley", 30) : null}{nav("Sell Goods", "The merchant pays 50% of base value, rounded up.", "sell")}</>;
+    if (view === "general") return <><Text style={styles.sectionTitle}>General Goods</Text>{GENERAL.filter((item) => item.id !== "bag3" || bag.bagId !== "bag3").map(buyRow)}{tavernQuests.claimed.serve_water && !tavernQuests.purchasedBrewItems.malted_barley ? brewQuestBuyRow("malted_barley", 30) : null}<BuybackStock seller="city" onPurchased={refresh} />{nav("Sell Goods", "The merchant pays 50% of base value, rounded up.", "sell")}</>;
 if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text><Text style={styles.note}>Tap an item to sell one. Equipped and quest items cannot be sold.</Text>{wallet}{bag.slots.map((item, slot) => item ? <TouchableOpacity key={slot} style={styles.simpleRow} disabled={busy} onPress={() => { void action(() => sellCityItem(slot)); }}><Text style={styles.simpleName}>{item.quantity}× {item.name}</Text><View style={styles.sellOffer}><Text style={styles.goldText}>Sell 1</Text><View style={styles.sellPrice}><CurrencyPrice totalCopper={citySellPrice(item)} /></View></View></TouchableOpacity> : null)}</>;
     if (view === "fish") return <><Text style={styles.sectionTitle}>Farm Shop</Text><Text style={styles.note}>Up to 5 of each product may be purchased per week. Stock resets every Tuesday.</Text>{wallet}{FARM_SHOP.map((id) => buyRow({ id, price: CITY_BUY_PRICES[id], shop: "farm", weeklyLimit: 5 }))}</>;
     if (view === "notice_board") return <><Text style={styles.sectionTitle}>Town Notice Board</Text><Text selectable style={styles.note}>{"There's nothing interesting written there."}</Text></>;
@@ -806,7 +853,7 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
         </View>;
       })}
     </>;
-    if (view === "artisan") return <><Text style={styles.sectionTitle}>The Artisan District</Text>{nav("Blacksmith", "Buy and repair tools and equipment", "blacksmith")}{nav("Tannery", "Process monster pelts into Leather", "tannery")}{nav("Carpenter", "Furniture and construction services", "carpenter")}{nav("Craftsmen's Quarter", "Utility recipes and materials — currently closed", undefined, true)}</>;
+    if (view === "artisan") return <><Text style={styles.sectionTitle}>The Artisan District</Text>{nav("Blacksmith", "Buy and repair tools and equipment", "blacksmith")}{nav("Tannery", "Process monster pelts into Leather", "tannery")}{city?.tailorUnlocked ? nav("Tailor Shop", "Increase your bag stack size", "tailor") : null}{nav("Carpenter", "Furniture and construction services", "carpenter")}{nav("Craftsmen's Quarter", "Utility recipes and materials — currently closed", undefined, true)}</>;
     if (view === "blacksmith") return <><Text style={styles.sectionTitle}>Blacksmith</Text>{nav("Buy", "Tools, weapons and armor", "blacksmith_buy")}{nav("Ore Processing", "Refine three pieces of Ore into one Ingot", "smelting")}{nav("Tool Upgrades", "Improve cooking and butchering tools", "tool_upgrades")}{nav("Repair", <View style={styles.navPriceSubtitle}><Text style={styles.navSubtitle}>Restore tools and equipment for</Text><CurrencyPrice totalCopper={20} textStyle={styles.navSubtitle} /></View>, "repair")}</>;
     if (view === "blacksmith_buy") return <><Text style={styles.sectionTitle}>Blacksmith · Buy</Text>{wallet}{BLACKSMITH.map(buyRow)}</>;
     if (view === "smelting") return <><Text style={styles.sectionTitle}>Blacksmith · Ore Processing</Text><Text style={styles.note}>The Ore must be carried in your bag.</Text>{wallet}{BLACKSMITH_SMELTING_RECIPES.map(blacksmithRecipeRow)}</>;
@@ -839,7 +886,7 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
         ? workshopState.phase === "building" ? `Under construction · ${Math.max(0, (workshopState.completionDaySerial ?? currentDay) - currentDay)} day(s) remaining` : workshopState.phase === "complete" ? "Completed" : service.description
         : service.description;
       return <TouchableOpacity key={service.title} disabled={!enabled} style={[styles.carpenterService, (enabled || completed) && styles.carpenterServiceReady]} onPress={() => { if (furniture) open("furniture"); else if (guestRooms) void openGuestRoomService(); else if (guestRoomUpgrade) void openGuestRoomUpgradeService(); else void openWorkshopService(); }}><View style={[styles.carpenterLock, (enabled || completed) && styles.carpenterReadyIcon]}><Ionicons name={completed ? "checkmark" : enabled ? "hammer" : "lock-closed"} size={20} color={enabled || completed ? "#FFF7E5" : "#8E7651"} /></View><View style={styles.stockText}><Text style={[styles.carpenterTitle, (enabled || completed) && styles.carpenterReadyTitle]}>{service.title}</Text><Text style={styles.carpenterDescription}>{status}</Text></View></TouchableOpacity>;
-    })}</>;
+    })}<Text style={styles.sectionTitle}>Storage Crates</Text><Text style={styles.note}>Delivered directly to a free Kitchen Table slot. Crates cannot be carried in your bag.</Text>{(["crate2", "crate3"] as const).map(type => buyRowWithAction(type, CRATE_DEFINITIONS[type].price, () => buyCarpenterCrate(type)))}</>;
     if (view === "furniture") return <>
       <Text style={styles.sectionTitle}>Build Furniture</Text>
       {wallet}
@@ -892,7 +939,7 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
     </>;
     if (view === "merchant") return <><Text style={styles.sectionTitle}>Merchant’s Guild</Text><View style={styles.merchantReceptionistRow}><Image source={MERCHANT_GUILD_RECEPTIONIST_PORTRAIT} style={styles.merchantReceptionistPortrait} resizeMode="contain" /><View style={styles.stockText}><Text style={styles.stockName}>Merchant Guild Receptionist</Text></View></View><Text style={styles.rank}>Merchant Rank {guildRank(merchantReputation)} - {merchantReputation} Reputation</Text>{!merchantRegistered ? <View style={styles.quest}><Text style={styles.questType}>Merchant Aptitude Test</Text><View style={styles.smithRecipeMain}><View style={styles.iconBox}><ItemIcon id="bag_herb" /></View><View style={styles.stockText}><Text style={styles.stockName}>Register as a Merchant</Text><Text style={styles.stockDescription}>Bring a herbal pouch containing exactly eleven herbs.</Text></View></View><TouchableOpacity disabled={busy || !merchantAptitudePouchReady} style={[styles.wideButton, (busy || !merchantAptitudePouchReady) && styles.disabled]} onPress={() => { void action(completeMerchantAptitudeTest); }}><Text style={styles.wideButtonText}>{merchantAptitudePouchReady ? "Hand Over Pouch" : "11 Herbs Required"}</Text></TouchableOpacity></View> : null}{nav("The Trade Hall", merchantRegistered ? "Large purchases and special commercial services" : "Merchant registration required", merchantRegistered ? "bulk" : undefined, !merchantRegistered)}{nav("Imported Goods", merchantRegistered ? "Goods and materials from other regions" : "Merchant registration required", merchantRegistered ? "imports" : undefined, !merchantRegistered)}{nav("Trade Contracts", merchantRegistered ? "Supply contracts for registered merchants" : "Merchant registration required", merchantRegistered ? "contracts" : undefined, !merchantRegistered)}</>;
     if (view === "bulk") return <><Text style={styles.sectionTitle}>Make an Order</Text><Text style={styles.note}>Orders arrive in shipment bags in the Courier’s Chest on the following day. Merchant Reputation may improve prices and quantities.</Text>{BULK_SHIPMENTS.map((shipment) => { const price = merchantPrice(shipment.price, merchantReputation); const quantity = merchantBulkQuantity(merchantReputation); return <View key={shipment.id} style={styles.stockRow}><View style={styles.iconBox}><ItemIcon id={shipment.id} /></View><View style={styles.stockText}><Text style={styles.stockName}>{ITEM_CATALOG[shipment.id]?.name} Shipment</Text><Text style={styles.stockDescription}>{quantity} {ITEM_CATALOG[shipment.id]?.name} · delivery tomorrow</Text></View><TouchableOpacity style={styles.priceButton} disabled={busy} onPress={() => { void action(() => buyBulkShipment(shipment.id, shipment.price)); }}><CurrencyPrice totalCopper={price} /></TouchableOpacity></View>; })}</>;
-    if (view === "imports") return <><Text style={styles.sectionTitle}>Imported Goods</Text><Text style={styles.note}>Higher Merchant Reputation opens rarer trade routes.</Text>{tavernQuests.claimed.serve_water && !tavernQuests.purchasedBrewItems.brewers_yeast ? brewQuestBuyRow("brewers_yeast", 40) : null}{IMPORTS.map((item) => item.requiresCraftedSpices && !spicesCrafted ? <View key={item.id} style={[styles.stockRow, styles.disabled]}><View style={styles.iconBox}><Ionicons name="lock-closed" size={25} color="#C4943A" /></View><View style={styles.stockText}><Text style={styles.stockName}>{item.quantity}× {ITEM_CATALOG[item.id]?.name}</Text><Text style={styles.stockDescription}>Craft Spices yourself first.</Text></View></View> : item.reputation <= merchantReputation ? buyRow({ id: item.id, price: item.id === "scroll" ? 10 : merchantPrice(item.price, merchantReputation), quantity: item.quantity }) : <View key={item.id} style={[styles.stockRow, styles.disabled]}><View style={styles.iconBox}><Ionicons name="lock-closed" size={25} color="#C4943A" /></View><View style={styles.stockText}><Text style={styles.stockName}>{ITEM_CATALOG[item.id]?.name}</Text><Text style={styles.stockDescription}>Requires {item.reputation} Merchant Reputation</Text></View></View>)}</>;
+    if (view === "imports") return <><Text style={styles.sectionTitle}>Imported Goods</Text>{postGuestState.magicalPaintHintSeen && postGuestState.magicalPaintOfferDay === currentDay && postGuestState.magicalPaintOffered ? buyRow({ id: "magical_paint", price: 5 * COPPER_PER_SILVER }) : null}<Text style={styles.note}>Higher Merchant Reputation opens rarer trade routes.</Text>{tavernQuests.claimed.serve_water && !tavernQuests.purchasedBrewItems.brewers_yeast ? brewQuestBuyRow("brewers_yeast", 40) : null}{IMPORTS.map((item) => item.requiresCraftedSpices && !spicesCrafted ? <View key={item.id} style={[styles.stockRow, styles.disabled]}><View style={styles.iconBox}><Ionicons name="lock-closed" size={25} color="#C4943A" /></View><View style={styles.stockText}><Text style={styles.stockName}>{item.quantity}× {ITEM_CATALOG[item.id]?.name}</Text><Text style={styles.stockDescription}>Craft Spices yourself first.</Text></View></View> : item.reputation <= merchantReputation ? buyRow({ id: item.id, price: item.id === "scroll" ? 10 : merchantPrice(item.price, merchantReputation), quantity: item.quantity }) : <View key={item.id} style={[styles.stockRow, styles.disabled]}><View style={styles.iconBox}><Ionicons name="lock-closed" size={25} color="#C4943A" /></View><View style={styles.stockText}><Text style={styles.stockName}>{ITEM_CATALOG[item.id]?.name}</Text><Text style={styles.stockDescription}>Requires {item.reputation} Merchant Reputation</Text></View></View>)}</>;
     if (view === "contracts") {
       const active = city?.activeMerchantContracts ?? [];
       const offered = city?.merchantContractOfferIds ?? [];
@@ -949,6 +996,15 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
   return (
     <View style={styles.root}>
       <SceneBackground source={background} topOffset={headerHeight} />
+      <EllieStoryEvent enabled={!!city && arrivalDialogIndex === null && cityGuardDialogIndex === null && !merchantTierDialogVisible} visit={ellieVisit} playerName={playerName} playerPortrait={playerDialogPortrait} onComplete={() => { setEllieMet(true); setView("market"); void refresh(); }} />
+      <StoryDialogOverlay visible={view === "side_alley" && ellieMet} line={{ text: "Here is nothing." }} onContinue={() => setView("market")} />
+      <StoryDialogOverlay visible={postGuestState.kitchenTableUpgradeLevel >= 1 && !postGuestState.magicalPaintHintSeen && (view === "furniture" || view === "carpenter")} line={{ speaker: "Carpenter", text: MAGICAL_PAINT_DIALOG }} onContinue={() => { void action(async () => { await acknowledgeMagicalPaintHint(); return { ok: true, message: "Magical Paint may now appear in Imported Goods." }; }); }} />
+      <StoryDialogOverlay
+        visible={!!city?.tanneryUsed && !city.tailorUnlocked}
+        line={{ speaker: "Tanner", text: "I would recommend to visit the tailor. He's back from his vacation." }}
+        onContinue={() => { void action(async () => { await unlockTailorShop(); return { ok: true, message: "Tailor Shop unlocked." }; }); }}
+        onSkip={() => { void action(async () => { await unlockTailorShop(); return { ok: true, message: "Tailor Shop unlocked." }; }); }}
+      />
       <View style={styles.overlay} pointerEvents="none" />
       <View
         style={[styles.cityHeader, { paddingTop: insets.top + 22 }]}
@@ -1055,7 +1111,7 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
       />
       <StoryDialogOverlay
         visible={merchantTierDialogVisible}
-        line={{ speaker: "Merchant Guild Receptionist", portrait: MERCHANT_GUILD_RECEPTIONIST_DIALOG, characterScale: 0.8, text: "Thank you for your hard work. We trust and highly value your work. From now on, you can accept up to two assignments and have 10 days to submit them.", highlightedPhrases: ["two assignments", "10 days to submit"] }}
+        line={{ speaker: "Merchant Guild Receptionist", portrait: MERCHANT_GUILD_RECEPTIONIST_DIALOG, characterScale: 1, text: "Thank you for your hard work. We trust and highly value your work. From now on, you can accept up to two assignments and have 10 days to submit them.", highlightedPhrases: ["two assignments", "10 days to submit"] }}
         onContinue={() => { setMerchantTierDialogVisible(false); void markMerchantContractTierDialogSeen().then(setCity); }}
         onSkip={() => { setMerchantTierDialogVisible(false); void markMerchantContractTierDialogSeen().then(setCity); }}
       />

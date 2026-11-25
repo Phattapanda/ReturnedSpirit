@@ -67,6 +67,7 @@ import {
 
 /** All gameplay keys that form a complete save snapshot (NO meta keys like active_slot / game_slots). */
 export const ALL_SNAPSHOT_KEYS: string[] = [
+  "@game:ellie_story",
   // Core game state
   "@game:stamina",
   "@game:stamina_max",
@@ -85,6 +86,7 @@ export const ALL_SNAPSHOT_KEYS: string[] = [
   "@game:logbook",
   "@game:questbook_unlocked",
   "@game:tavern_quests",
+  "@game:daily_buyback",
   CURRENCY_KEY,
   GUEST_STATE_KEY,
   DINING_MEAL_STATE_KEY,
@@ -118,6 +120,8 @@ export const ALL_SNAPSHOT_KEYS: string[] = [
   "@kitchen:craft_ingredients",
   "@kitchen:craft_tool_slot",
   KITCHEN_SMALL_CRATE_KEY,
+  "@kitchen:crate2",
+  "@kitchen:crate3",
   FOREST_DUNGEON_KEY,
   FOREST_FIGHT_SNAPSHOT_KEY,
   COACHMAN_ESCORT_KEY,

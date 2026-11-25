@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native";
 import React, { useState, useRef, useEffect } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
 import { View, TouchableOpacity, Modal, ScrollView, Image, StyleSheet, useWindowDimensions } from "react-native";
@@ -125,8 +126,8 @@ const DAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 const ROOM_STORAGE_COLUMNS = 5;
 const ROOM_STORAGE_INITIAL_SLOT_COUNT = 10;
 
-function avatarSrc(avatarId: PlayerAvatarId, st: number) {
-  return getPlayerAvatarForStamina(avatarId, st);
+function avatarSrc(avatarId: PlayerAvatarId, st: number, level: number) {
+  return getPlayerAvatarForStamina(avatarId, st, level);
 }
 
 // ─── Day-change helper (shared logic) ────────────────────────────────────────
@@ -214,8 +215,8 @@ export default function DormitoryScreen() {
   // ── Player thought bubble
   const [playerBubble, setPlayerBubble]   = useState<string | null>(null);
   const playerBubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const playerPortraitRef = useRef<View>(null);
-  const bubbleRootRef = useRef<View>(null);
+  const playerPortraitRef = useRef<ViewInstance>(null);
+  const bubbleRootRef = useRef<ViewInstance>(null);
   const [playerPortraitLayout, setPlayerPortraitLayout] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   // ── Modal states
@@ -239,7 +240,7 @@ export default function DormitoryScreen() {
   const isDayTransitionRef = useRef(false);
   const downstairsLocked   = useRef(false);
   const rupertAlchemyIntroPendingRef = useRef(false);
-  const bagDropTargetRef = useRef<View>(null);
+  const bagDropTargetRef = useRef<ViewInstance>(null);
 
   // ── Animations
   const staminaSV    = useSharedValue(40);
@@ -352,7 +353,7 @@ export default function DormitoryScreen() {
   // Pure helper: determine dormitory time-of-day and intro flag
   //
   // Days 1 & 2 (elapsed day counts 0, 1): tutorial-controlled via saved flags
-  // Day 3+  (elapsed day count >= 2): dynamic — staminaSpentToday >= 10 → evening
+  // Day 3+ (elapsed day count >= 2): the fixed daily stamina-spend threshold unlocks evening.
   // ─────────────────────────────────────────────────────────────────────────
   function resolveDormitoryTimeOfDay(
     elapsedDays: number,
@@ -1139,10 +1140,10 @@ export default function DormitoryScreen() {
             onPress={() => setStatusOpen(true)}
             activeOpacity={0.8}
           >
-            <Image source={avatarSrc(playerAvatarId, staminaCurrent)} style={[styles.circleImg, styles.playerPortraitImage]} resizeMode="cover" resizeMethod="resize" />
+            <Image source={avatarSrc(playerAvatarId, staminaCurrent, playerStats.level)} style={[styles.circleImg, styles.playerPortraitImage]} resizeMode="cover" resizeMethod="resize" />
           </TouchableOpacity>
           <View ref={bagDropTargetRef} collapsable={false}>
-            <BagIconButton
+            <BagIconButton bag={playerBag}
               unlocked={playerBag.unlocked}
               bagId={playerBag.bagId}
               onPress={() => setBagOpen(true)}

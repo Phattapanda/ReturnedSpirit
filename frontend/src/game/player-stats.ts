@@ -159,12 +159,12 @@ export const STAT_DESCRIPTIONS: Record<string, string> = {
     "Energy used for activities. Stamina can be restored through meals, potions, and sleep. During exploration, Life Points are consumed when your Stamina is depleted.",
   LIFE:
     "Your health. Life can be restored by eating, drinking, and sleeping. If your Life Points reach 0, you can lose everything. Increasing your maximum Life fully restores your Life Points.",
-  STRENGTH:      "Affects the damage you deal.",
-  ENDURANCE:     "Affects your resistance to damage. At certain levels, it also permanently reduces the Stamina cost of activities.",
-  PERCEPTION:    "Affects how often you discover items, enemies, and traps.",
-  ACCURACY:      "Each point adds 2 percentage points to your physical and magical hit rate.",
-  LUCK:          "Affects your chance of discovering rare items and your evasion rate.",
-  EFFECTIVENESS: "Affects equipment crafting.",
+  STRENGTH: "Increases physical attack damage by 1 per point, before enemy defense and attack modifiers. Does not increase spell damage.",
+  ENDURANCE: "Reduces incoming physical damage. Every 5 points reduce activity Stamina costs by 1 (at 5, 10, 15, ...), down to 0. Does not protect against fire damage.",
+  PERCEPTION: "Improves searching during exploration. Each point adds 2 percentage points to forest search success, up to 100%.",
+  ACCURACY: "Each point adds 2 percentage points to physical and magical hit chance, up to 100%. Enemy agility and attack penalties can reduce the final chance.",
+  LUCK: "Improves various loot rolls and chances of rare rewards. Also improves escape chances, ambush critical chance, and dodging while defending. The bonus depends on the action.",
+  EFFECTIVENESS: "Improves food, potions, and crafted scrolls.\n\nFood: each point above 1 adds 3% to Life and Stamina recovery, including the food rank bonus. Fractional bonuses round up from 0.51.\n\nCooking: every 10 points add 1 extra meal per recipe batch (10 = +1, 20 = +2).\n\nLow-grade healing and Stamina potions: +1 recovery per point above 1. Strength and Defense potions: +1 buff strength every 5 points.\n\nCrafted scrolls: +1 use every 5 points.",
 };
 
 /**

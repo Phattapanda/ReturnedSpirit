@@ -57,6 +57,7 @@ import InventorySortButton from "@/src/components/inventory-sort-button";
 import { nextInventorySortMode, sortInventorySlots, type InventorySortMode } from "@/src/game/inventory-sort";
 
 const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
+  magical_paint: require("../../assets/images/magical_paint.png"),
   recipe: require("../../assets/images/recipe.png"),
   alchemy_recipe: require("../../assets/images/alchemy_recipe.png"),
   bag_herb:    require("../../assets/images/bag_herb.png"),
@@ -183,6 +184,8 @@ const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
   seed_onion: require("../../assets/images/seed_onion.png"),
   seed_potato: require("../../assets/images/seed_potato.png"),
   crate1: require("../../assets/images/crate1.png"),
+  crate2: require("../../assets/images/crate2.png"),
+  crate3: require("../../assets/images/crate3.png"),
   energydrink: require("../../assets/images/energy Drink.png"),
   energypill:  require("../../assets/images/energy Pill.png"),
   healthymuffin: require("../../assets/images/healthy muffin.png"),
@@ -605,6 +608,7 @@ export default function PlayerBag({
                   </Text>
                 )}
                 <Text style={styles.infoDesc}>{ITEM_CATALOG[infoItem.id]?.description ?? ""}</Text>
+                {infoItem.id === "magical_paint" && context === "kitchen" && onUseItem && <TouchableOpacity style={styles.equipButton} onPress={() => { if (infoSlotIndex !== null) { void onUseItem(infoSlotIndex, infoItem); setInfoItem(null); } }}><Text style={styles.equipButtonText}>Use Magical Paint</Text></TouchableOpacity>}
                 {(infoItem.id === "recipe" || infoItem.id === "alchemy_recipe") && <>
                   {recipeNotice && <Text style={styles.infoDesc}>{recipeNotice}</Text>}
                   <TouchableOpacity style={styles.equipButton} onPress={() => { void handleReadRecipe(); }}>
@@ -832,6 +836,7 @@ function BagSlot({ item, size, selected, onPressIn, onLongPress, onPress }: Slot
 }
 
 type BagIconProps = {
+  bag: PlayerBagData;
   unlocked: boolean;
   bagId?: string;
   onPress: () => void;
@@ -839,7 +844,11 @@ type BagIconProps = {
   pulsing?: boolean;
 };
 
-export function BagIconButton({ unlocked, bagId = "bag1", onPress, style, pulsing }: BagIconProps) {
+export function BagIconButton({ bag, unlocked, bagId = "bag1", onPress, style, pulsing }: BagIconProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
+  const longPressed = useRef(false);
+  const occupiedSlots = bag.slots.slice(0, bag.slotCount).filter((item) => item && item.quantity > 0).length;
+  const bagName = bag.bagId === "bag3" ? "Big Backpack" : bag.bagId === "bag2" ? "Backpack" : "Shoulder Bag";
   const pulseScale = useSharedValue(1);
 
   useEffect(() => {
@@ -857,10 +866,16 @@ export function BagIconButton({ unlocked, bagId = "bag1", onPress, style, pulsin
   }));
 
   return (
+    <>
     <Animated.View style={pulseStyle}>
       <TouchableOpacity
         style={[styles.bagIconWrap, !unlocked && styles.bagIconLocked, style]}
-        onPress={unlocked ? onPress : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={bagName}
+        onPressIn={() => { longPressed.current = false; }}
+        delayLongPress={450}
+        onLongPress={() => { longPressed.current = true; setInfoOpen(true); }}
+        onPress={() => { if (unlocked && !longPressed.current) onPress(); }}
         disabled={!unlocked}
         activeOpacity={0.8}
       >
@@ -871,6 +886,23 @@ export function BagIconButton({ unlocked, bagId = "bag1", onPress, style, pulsin
         )}
       </TouchableOpacity>
     </Animated.View>
+    <Modal visible={infoOpen} transparent animationType="fade" onRequestClose={() => setInfoOpen(false)}>
+      <Pressable style={styles.overlay} onPress={() => setInfoOpen(false)}>
+        <Pressable style={styles.infoPanel} onPress={(event) => event.stopPropagation()}>
+          <Image source={ITEM_IMAGES[bag.bagId] ?? ITEM_IMAGES.bag1} style={styles.infoImg} resizeMode="contain" />
+          <Text style={styles.infoName}>{bagName}</Text>
+          <Text style={styles.infoDesc}><Text>Slots</Text>: {bag.slotCount} ({bag.rows} × {bag.columns})</Text>
+          <Text style={styles.infoDesc}><Text>Occupied slots</Text>: {occupiedSlots} / {bag.slotCount}</Text>
+          <Text style={styles.infoDesc}><Text>Free slots</Text>: {Math.max(0, bag.slotCount - occupiedSlots)}</Text>
+          <Text style={styles.infoDesc}><Text>Maximum stack size</Text>: {bag.maxStackSize}</Text>
+          <Text style={styles.infoDesc}>Applies to stackable items. Equipment and other non-stackable items take one slot each.</Text>
+          <TouchableOpacity accessibilityRole="button" style={styles.infoDismiss} onPress={() => setInfoOpen(false)}>
+            <Text style={styles.infoDismissText}>Close</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
+    </>
   );
 }
 

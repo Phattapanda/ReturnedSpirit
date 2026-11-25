@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native";
 import { useWaterStorage } from "@/src/hooks/use-water-storage";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Image, Modal, StyleSheet, TouchableOpacity, View } from "react-native";
@@ -155,8 +156,8 @@ export function GuestCard({
     : guest.exchangeOffer;
   const canTrade = guest.exchangeOffer !== null || profile.exchangeMode === "meal_value";
   const tradeImage = visibleExchangeOffer ? TRADE_IMAGES[visibleExchangeOffer.itemId] : null;
-  const exchangeButtonRef = useRef<View>(null);
-  const sellButtonRef = useRef<View>(null);
+  const exchangeButtonRef = useRef<ViewInstance>(null);
+  const sellButtonRef = useRef<ViewInstance>(null);
   const departureOpacity = useRef(new Animated.Value(1)).current;
   const departureX = useRef(new Animated.Value(0)).current;
 

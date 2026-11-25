@@ -187,6 +187,7 @@ export function normalizePlayerBagData(bag: Partial<PlayerBagData>): PlayerBagDa
     rows,
     columns,
     slotCount,
+    maxStackSize: Math.min(50, Math.max(definition.maxStackSize, Math.floor(Number(bag.maxStackSize) || definition.maxStackSize))),
     slots: Array.from({ length: slotCount }, (_, index) => normalizeBagItem(parsedSlots[index] ?? null)),
   };
 }
@@ -198,6 +199,7 @@ export function upgradeToBigBackpack(bag: PlayerBagData): PlayerBagData {
   return normalizePlayerBagData({
     ...normalized,
     ...BIG_BACKPACK_BAG,
+    maxStackSize: normalized.maxStackSize,
     unlocked: normalized.unlocked,
     slots: [...normalized.slots, ...Array(Math.max(0, BIG_BACKPACK_BAG.slotCount - normalized.slots.length)).fill(null)],
   });
@@ -210,6 +212,7 @@ export function upgradeToBackpack(bag: PlayerBagData): PlayerBagData {
   return normalizePlayerBagData({
     ...normalized,
     ...BACKPACK_BAG,
+    maxStackSize: normalized.maxStackSize,
     unlocked: normalized.unlocked,
     slots: [...normalized.slots, ...Array(Math.max(0, BACKPACK_BAG.slotCount - normalized.slots.length)).fill(null)],
   });
@@ -277,6 +280,7 @@ export function planAddToNextFreeBagSlot(
   const canonicalItem = { ...normalizeBagItem(item)!, equipped: false };
   const updatedSlots = bag.slots.map(normalizeBagItem);
   if (!bag.unlocked) return { ok: false, reason: "bag_locked", updatedSlots };
+  if (isKitchenCrate(item.id)) return { ok: false, reason: "bag_full", updatedSlots };
 
   const slotIndex = updatedSlots.findIndex((slot) => slot === null);
   if (slotIndex < 0) return { ok: false, reason: "bag_full", updatedSlots };
@@ -286,7 +290,12 @@ export function planAddToNextFreeBagSlot(
 }
 
 /** Plan + execute adding one item stack to the bag, respecting maxStackSize */
+export function isKitchenCrate(id: string | undefined): id is "crate1" | "crate2" | "crate3" {
+  return id === "crate1" || id === "crate2" || id === "crate3";
+}
+
 export function planAddToBag(item: BagItem, bag: PlayerBagData): AddToBagResult {
+  if (isKitchenCrate(item.id) && bag.bagId !== "kitchen-table") return { canTransfer: false, transferQty: 0, remainderQty: item.quantity, updatedSlots: [...bag.slots] };
   const canonicalItem = { ...normalizeBagItem(item)!, equipped: false };
   const maxStack = bag.maxStackSize;
   const newSlots = bag.slots.map(normalizeBagItem);
@@ -446,7 +455,9 @@ export type ItemCatalogEntry = {
 export const ITEM_CATALOG: Record<string, ItemCatalogEntry> = {
   bag2: { name: "Backpack", description: "A roomy 3 × 4 upgrade for the Shoulder Bag.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
   bag3: { name: "Big Backpack", description: "A spacious 4 × 5 backpack upgrade sold in the city.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
-  crate1: { name: "Small Crate", description: "A finished 2 × 3 Kitchen storage crate.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
+  crate2: { name: "Medium Crate", description: "Kitchen storage with 9 slots and up to 20 identical items per slot. Cannot be carried in a bag.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
+  crate3: { name: "Big Crate", description: "Kitchen storage with 12 slots and up to 50 identical items per slot. Cannot be carried in a bag.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
+  crate1: { name: "Small Crate", description: "Kitchen storage with 6 slots and up to 9 identical items per slot. Cannot be carried in a bag.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
   monster_carcass: { name: "Monster Carcass", description: "A defeated monster. Process it in the Kitchen with a Butchering Knife.", attributes: [ITEM_ATTRIBUTE.MATERIAL], baseSellPriceCopper: 1 },
   malted_barley: { name: "Malted Barley", description: "Quest item.", attributes: [ITEM_ATTRIBUTE.QUEST_ITEM] },
   brewers_yeast: { name: "Brewer's Yeast", description: "Quest item.", attributes: [ITEM_ATTRIBUTE.QUEST_ITEM] },
@@ -774,6 +785,7 @@ export const ITEM_CATALOG: Record<string, ItemCatalogEntry> = {
   empty_bottle:{ name: "Empty Bottle",     description: "An empty glass bottle for potions and other liquids.", attributes: [ITEM_ATTRIBUTE.VESSEL] },
   coal:        { name: "Coal",             description: "Fuel left behind by a spent torch.", attributes: [ITEM_ATTRIBUTE.MATERIAL] },
   nails:       { name: "Nails",            description: "Iron nails for woodworking and construction.", attributes: [ITEM_ATTRIBUTE.MATERIAL] },
+  magical_paint: { name: "Magical Paint", description: "Use in the Kitchen to permanently increase the Kitchen Table stack limit by 5. Does not affect the Small Crate.", attributes: [] },
   paint:       { name: "Paint",            description: "A bucket of paint for renovating the tavern.", attributes: [] },
   ore_iron:    { name: "Iron Ore",         description: "Raw iron ore that can be refined by a blacksmith.", attributes: [ITEM_ATTRIBUTE.MATERIAL] },
   ore_copper:  { name: "Copper Ore",       description: "Raw copper ore that can be refined by a blacksmith.", attributes: [ITEM_ATTRIBUTE.MATERIAL] },

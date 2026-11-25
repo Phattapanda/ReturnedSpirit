@@ -1,3 +1,4 @@
+import type { ScrollViewInstance } from "react-native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
 import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
@@ -84,6 +85,25 @@ function CombatMessage({ message }: { message: string }) {
   })}</Text>;
 }
 
+function GroundLoot({ items, busy, onCollect }: { items: BagItem[]; busy: boolean; onCollect: (index: number) => void }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(items.length / 5));
+  const currentPage = Math.min(page, pages - 1);
+  const positions = [{ left: 100, top: 96 }, { left: 104, top: 0 }, { left: 200, top: 88 }, { left: 96, top: 192 }, { left: 0, top: 104 }];
+  return <View style={styles.groundLoot}>
+    <View style={styles.lootCompass}>{items.slice(currentPage * 5, currentPage * 5 + 5).map((item, offset) => {
+      const index = currentPage * 5 + offset;
+      const source = getItemImageSource(item.id);
+      return <TouchableOpacity key={`${index}-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.quantity}× ${item.name}`} disabled={busy} onPress={() => onCollect(index)} style={[styles.groundLootItem, positions[offset], busy && { opacity: 0.6 }]}>
+        <Image source={source ?? require("../assets/images/quest_item.png")} resizeMode="contain" style={styles.groundLootImage} />
+        <Text style={styles.groundLootQuantity}>{item.quantity}×</Text>
+        <Text numberOfLines={2} style={styles.groundLootName}>{item.name}</Text>
+      </TouchableOpacity>;
+    })}</View>
+    {pages > 1 ? <TouchableOpacity disabled={busy} onPress={() => setPage((currentPage + 1) % pages)}><Text style={styles.pendingLootTitle}>{currentPage + 1} / {pages} →</Text></TouchableOpacity> : null}
+  </View>;
+}
+
 function LootFlightOverlay({ flights, width, height, headerHeight, targets }: { flights: NonNullable<DungeonActionResult["lootFlights"]>; width: number; height: number; headerHeight: number; targets: TravelLootTargets | null }) {
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -155,7 +175,7 @@ export default function ForestEntranceScreen() {
   const [defeatedMonsterVisible, setDefeatedMonsterVisible] = useState(false);
   const [lootFlights, setLootFlights] = useState<NonNullable<DungeonActionResult["lootFlights"]>>([]);
   const [lootTargets, setLootTargets] = useState<TravelLootTargets | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const contractShown = useRef(false);
   const returnFade = useRef(new Animated.Value(0)).current;
   const monsterAttackScale = useSharedValue(1);
@@ -437,11 +457,14 @@ export default function ForestEntranceScreen() {
     monsterOpacity.value = 1;
   }
 
-  async function perform(action: () => Promise<DungeonActionResult>) {
-    if (busy) return;
+  const actionInProgress = useRef(false);
+  async function perform(action: () => Promise<DungeonActionResult>, inventoryAction = false) {
+    if (busy || actionInProgress.current) return;
+    actionInProgress.current = true;
     setBusy(true); triggerHaptic("choice");
     try {
-      const result = await applyBurningAfterForestAction(await action());
+      const rawResult = await action();
+      const result = inventoryAction ? rawResult : await applyBurningAfterForestAction(rawResult);
       if (result.scrollActivated) {
         setScrollActivationKey((current) => current + 1);
         await new Promise((resolve) => setTimeout(resolve, 560));
@@ -452,7 +475,7 @@ export default function ForestEntranceScreen() {
         playMonsterAttackAnimation();
         await new Promise((resolve) => setTimeout(resolve, 105));
       }
-      if (result.playerAttack?.defeated || (result.lootFlights?.length && result.state.floors[String(result.state.currentFloor)]?.monster?.phase === "defeated")) {
+      if (!inventoryAction && monsterState?.phase !== "defeated" && result.state.floors[String(result.state.currentFloor)]?.monster?.phase === "defeated") {
         setState({ ...result.state, floors: { ...result.state.floors } });
         setKarmaPoints((await loadProgressionState()).karmaPoints);
         await playDefeatAnimation(result.lootFlights ?? []);
@@ -463,6 +486,11 @@ export default function ForestEntranceScreen() {
       setCurrentLife(result.life);
       setCombatBag(result.bag);
       setHeaderRefreshKey((value) => value + 1);
+      if (inventoryAction && result.lootFlights?.length) {
+        setLootFlights(result.lootFlights);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        setLootFlights([]);
+      }
       if (result.life > 0) {
         if (/misses/i.test(result.message)) playSoundEffect("sword-miss", { maxDurationMs: 2500 });
         else if (!result.playerAttack && /I hit|strike critically/i.test(result.message)) playSoundEffect("sword-hit", { maxDurationMs: 2500 });
@@ -470,7 +498,7 @@ export default function ForestEntranceScreen() {
         else if (/evade|cannot get through/i.test(result.message)) playSoundEffect("attack-miss", { maxDurationMs: 2500 });
       }
     } catch { setMessage("The action could not be completed."); }
-    finally { setBusy(false); }
+    finally { actionInProgress.current = false; setBusy(false); }
   }
 
   function animateFloorTransitionValue(
@@ -692,12 +720,9 @@ export default function ForestEntranceScreen() {
     </View>;
     if (floor.carcassPending) return <View style={styles.pendingLootSection}>
       <Text style={styles.pendingLootTitle}>Loot on the ground</Text>
-      <Text style={styles.pendingLootText}>{floor.pendingLoot.length > 0
-        ? floor.pendingLoot.map((item) => `${item.quantity}× ${item.name}`).join(" · ")
-        : "1× Monster Carcass"}</Text>
+      <Text style={styles.pendingLootText}>Tap the loot to pack it away.</Text>
       <View style={styles.combatGrid}>
-        <ActionButton label="Collect Battle Loot" subtitle="Free space in either bag is required" disabled={busy} onPress={() => { void perform(collectPendingForestCarcass); }} />
-        <ActionButton label="Dismiss" subtitle="Leave the remaining loot behind" danger disabled={busy} onPress={() => { void perform(dismissPendingForestLoot); }} />
+        <ActionButton label="Dismiss" subtitle="Leave the remaining loot behind" danger disabled={busy} onPress={() => { void perform(dismissPendingForestLoot, true); }} />
       </View>
     </View>;
     if (bossCleared) return <ActionButton label="Leave Cleared Dungeon" subtitle="Return safely to the tavern" disabled={busy} onPress={() => { void leaveSafely(); }} />;
@@ -729,6 +754,11 @@ export default function ForestEntranceScreen() {
     />
     <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 22 }]} contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false}>
       {!isRestArea ? <View style={styles.monsterStage}>
+        {floor?.carcassPending && !defeatedMonsterVisible && currentLife > 0 ? <GroundLoot
+          items={floor.pendingLoot.length ? floor.pendingLoot : [{ id: "monster_carcass", itemType: "monster_carcass", name: "Monster Carcass", quantity: 1 }]}
+          busy={busy}
+          onCollect={(index) => { void perform(() => collectPendingForestCarcass(index), true); }}
+        /> : null}
         {monster && ((monsterState?.phase !== "defeated" && monsterState?.phase !== "avoided") || defeatedMonsterVisible) ? <View style={styles.monsterCard}>
           {monster.boss ? <Text style={styles.bossLabel}>BOSS</Text> : null}
           <View style={[styles.monsterImageWrap, monster.boss && { height: 266.5 }]}>
@@ -906,6 +936,12 @@ const styles = StyleSheet.create({
   actionPanel: { marginTop: "auto", gap: 8, borderRadius: 17, borderCurve: "continuous", borderWidth: 1.5, borderColor: "rgba(196,148,58,0.58)", backgroundColor: "rgba(18,9,2,0.94)", padding: 11 },
   combatGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pendingLootSection: { gap: 8 },
+  groundLoot: { alignItems: "center", width: "100%" },
+  lootCompass: { width: 292, height: 286, position: "relative" },
+  groundLootItem: { position: "absolute", width: 92, height: 92, alignItems: "center", borderRadius: 16, backgroundColor: "rgba(24,18,10,0.65)", borderWidth: 1, borderColor: "#B99A57", padding: 4 },
+  groundLootImage: { width: 52, height: 52 },
+  groundLootQuantity: { position: "absolute", right: 5, top: 3, color: "#FFE3A0", fontSize: 13, fontWeight: "bold" },
+  groundLootName: { color: "#FFF1D4", fontSize: 10, textAlign: "center" },
   pendingLootTitle: { color: "#F6D68A", fontFamily: "Oldenburg", fontSize: 14, textAlign: "center" },
   pendingLootText: { color: "#F7E9C9", fontFamily: "Oldenburg", fontSize: 12, lineHeight: 17, textAlign: "center" },
   restAreaActionPanel: { marginTop: 0 },

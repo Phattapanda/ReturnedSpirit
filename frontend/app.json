@@ -2,7 +2,7 @@
   "expo": {
     "name": "A Returned Spirit",
     "slug": "returned-spirit",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "returned-spirit",
@@ -18,7 +18,7 @@
         "backgroundColor": "#000000"
       },
       "package": "com.emergent.deutschgame.b8t357",
-      "versionCode": 105,
+      "versionCode": 106,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"

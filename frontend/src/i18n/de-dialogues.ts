@@ -1,4 +1,8 @@
 export const germanDialogues: Record<string, string> = {
+  "Change selection (-3 Favor)": "Angebot wechseln (-3 Gunst)",
+  "Selection changed. Merchant Favor decreased by 3.": "Angebot gewechselt. Die Gunst beim Händler sinkt um 3.",
+  "You need at least 3 Merchant Favor.": "Du brauchst mindestens 3 Gunst beim Händler.",
+  "The Merchant cannot change his stock right now.": "Der Händler kann sein Angebot gerade nicht wechseln.",
   "Track in Questbook": "Im Questbuch verfolgen",
   "Tracked in Questbook": "Wird im Questbuch verfolgt",
   "Build the first Guest Room": "Das erste Gästezimmer bauen",

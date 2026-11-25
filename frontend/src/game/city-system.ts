@@ -1,3 +1,5 @@
+import { refreshMagicalPaintOffer } from "./magical-paint";
+import { COPPER_PER_SILVER } from "./currency-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { audioEngine } from "@/src/audio/audioEngine";
 
@@ -132,6 +134,8 @@ function nextQuestVariant(id: QuestId, current: string, week: number, rankIndex:
 const RANK_H_QUEST_KARMA_POINTS = 3;
 
 export type CityState = {
+  tanneryUsed: boolean;
+  tailorUnlocked: boolean;
   version: 3;
   foodStockDay: number;
   foodStock: string[];
@@ -205,6 +209,8 @@ function normalizeCityState(raw: unknown, day: number, weekday: number): CitySta
   const defaultQuestVariants = normalizedAdventurerRankIndex >= 1 ? DEFAULT_RANK_G_QUEST_VARIANTS : DEFAULT_RANK_H_QUEST_VARIANTS;
   return {
     version: 3,
+    tanneryUsed: value.tanneryUsed === true || value.tailorUnlocked === true,
+    tailorUnlocked: value.tailorUnlocked === true,
     foodStockDay: value.foodStockDay === day ? day : day,
     foodStock: value.version === 3 && value.foodStockDay === day && Array.isArray(value.foodStock)
       ? value.foodStock.filter((id) => FOOD_STALL_ITEMS.includes(id)).slice(0, 10)
@@ -516,6 +522,13 @@ export async function performBlacksmithRecipe(recipeId: BlacksmithRecipeId): Pro
 }
 
 export async function buyCityItem(id: string, priceCopper: number, quantity = 1): Promise<CityActionResult> {
+  if (id === "magical_paint") {
+    const guest = await loadGuestState();
+    const offer = await refreshMagicalPaintOffer(guest.calendarDaySerial);
+    if (!offer.magicalPaintHintSeen || !offer.magicalPaintOffered || !(await loadCityState()).merchantRegistered) return { ok: false, message: "Magical Paint is not available today." };
+    priceCopper = 5 * COPPER_PER_SILVER;
+    quantity = 1;
+  }
   const bag = await loadBag();
   if (!bag.unlocked) return { ok: false, message: "I need my bag first." };
   if (id === "bag3") {
@@ -726,12 +739,66 @@ export function citySellPrice(item: string | BagItem): number {
   return Math.ceil((BASE_PRICES[id] ?? ITEM_CATALOG[id]?.baseSellPriceCopper ?? 2) * 0.5) + getGradePriceBonus(item);
 }
 
-export async function sellCityItem(slot: number): Promise<CityActionResult> {
+export const BUYBACK_KEY = "@game:daily_buyback";
+export type BuybackSeller = "city" | "merchant";
+export type BuybackEntry = { id: string; seller: BuybackSeller; day: number; price: number; item: BagItem };
+let buybackQueue: Promise<unknown> = Promise.resolve();
+function queueTrade<T>(task: () => Promise<T>): Promise<T> {
+  const result = buybackQueue.then(task);
+  buybackQueue = result.catch(() => undefined);
+  return result;
+}
+export function buybackPrice(item: BagItem): number {
+  const fullValue = (BASE_PRICES[item.id] ?? ITEM_CATALOG[item.id]?.baseSellPriceCopper ?? 2) + getGradePriceBonus(item);
+  return Math.ceil(fullValue * 110 / 100);
+}
+export async function loadBuybackEntries(seller?: BuybackSeller): Promise<BuybackEntry[]> {
+  const day = (await loadGuestState()).calendarDaySerial;
+  const raw = await AsyncStorage.getItem(BUYBACK_KEY);
+  let entries: BuybackEntry[] = [];
+  try { const parsed = JSON.parse(raw ?? "[]"); if (Array.isArray(parsed)) entries = parsed; } catch { /* empty legacy stock */ }
+  return entries.filter(entry => entry && entry.day === day && entry.item?.quantity === 1 && (!seller || entry.seller === seller));
+}
+export function buyBackItem(id: string, seller: BuybackSeller): Promise<CityActionResult> {
+  return queueTrade(async () => {
+    const entries = await loadBuybackEntries();
+    const entry = entries.find(item => item.id === id && item.seller === seller);
+    if (!entry) return { ok: false, message: "This item is no longer available." };
+    const bag = await loadBag();
+    const plan = planAddToBag(entry.item, bag);
+    if (!plan.canTransfer || plan.remainderQty > 0) return { ok: false, message: "There is not enough room in your bag." };
+    const balance = await loadCurrencyCopper();
+    if (balance < entry.price) return { ok: false, message: "Not enough Copper Coins." };
+    await AsyncStorage.multiSet([
+      [PLAYER_BAG_KEY, JSON.stringify({ ...bag, slots: plan.updatedSlots })],
+      [BUYBACK_KEY, JSON.stringify(entries.filter(item => item.id !== id))],
+      [CURRENCY_KEY, String(balance - entry.price)],
+    ]);
+    notifyCurrencyChanged(balance - entry.price);
+    return { ok: true, message: `Bought back 1× ${entry.item.name}.` };
+  });
+}
+export function sellCityItem(slot: number, seller: BuybackSeller = "city"): Promise<CityActionResult> {
+  return queueTrade(() => sellItemWithBuyback(slot, seller));
+}
+async function sellItemWithBuyback(slot: number, seller: BuybackSeller): Promise<CityActionResult> {
   const bag = await loadBag(); const item = bag.slots[slot];
   if (!item) return { ok: false, message: "That slot is empty." };
   if (item.equipped || (ITEM_CATALOG[item.id]?.attributes ?? []).includes(ITEM_ATTRIBUTE.QUEST_ITEM)) return { ok: false, message: "That item cannot be sold." };
   const price = citySellPrice(item); const next = removeBagItem(bag, slot, 1);
-  await AsyncStorage.setItem(PLAYER_BAG_KEY, JSON.stringify(next)); await addIncomeCopper(price);
+  const day = (await loadGuestState()).calendarDaySerial;
+  const entries = await loadBuybackEntries();
+  const entry: BuybackEntry = { id: `${day}-${Date.now()}-${Math.random().toString(36).slice(2)}`, seller, day, price: buybackPrice(item), item: { ...item, quantity: 1 } };
+  const balance = await loadCurrencyCopper();
+  const rawStats = await AsyncStorage.getItem(PLAYER_STATS_KEY);
+  const bonus = normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null).incomeBonusPercent;
+  const earned = Math.ceil(price * (1 + bonus / 100));
+  await AsyncStorage.multiSet([
+    [PLAYER_BAG_KEY, JSON.stringify(next)],
+    [BUYBACK_KEY, JSON.stringify([...entries, entry])],
+    [CURRENCY_KEY, String(balance + earned)],
+  ]);
+  notifyCurrencyChanged(balance + earned);
   return { ok: true, message: `Sold 1× ${item.name} for ${formatCurrencyAmount(price)}.` };
 }
 
@@ -754,13 +821,53 @@ export async function tanMaterial(source: "fur" | "hide" | "wolf_pelt"): Promise
   const removed = removeBagItem(bag, index, 1); const leather = createItem("leather"); leather.quantity = source === "wolf_pelt" ? 2 : 1;
   const plan = planAddToBag(leather, removed); if (!plan.canTransfer || plan.remainderQty) return { ok: false, message: "My bag needs room for the Leather." };
   const remainingCopper = balance - priceCopper;
+  const city = await loadCityState();
+  city.tanneryUsed = true;
   await AsyncStorage.multiSet([
     [PLAYER_BAG_KEY, JSON.stringify({ ...removed, slots: plan.updatedSlots })],
     [CURRENCY_KEY, String(remainingCopper)],
+    [CITY_STATE_KEY, JSON.stringify(city)],
   ]);
   notifyCurrencyChanged(remainingCopper);
   audioEngine.playSoundEffect("losecoin", { maxDurationMs: 2200 });
   return { ok: true, message: `${ITEM_CATALOG[source].name} processed into ${leather.quantity}× Leather.` };
+}
+
+export async function unlockTailorShop(): Promise<CityState> {
+  const state = await loadCityState();
+  if (!state.tanneryUsed || state.tailorUnlocked) return state;
+  return saveCityState({ ...state, tailorUnlocked: true });
+}
+
+export const TAILOR_MAX_STACK_SIZE = 50;
+export function tailorUpgradeLeatherCost(bag: PlayerBagData): number {
+  const size = normalizePlayerBagData(bag).maxStackSize;
+  return size < 20 ? Math.max(1, size - DEFAULT_BAG.maxStackSize + 1) : 12 + Math.floor((size - 20) / 2);
+}
+
+export function tailorUpgradeManaCost(bag: PlayerBagData): number {
+  const size = normalizePlayerBagData(bag).maxStackSize;
+  return size < 20 ? 0 : 1 + Math.floor((size - 20) / 2);
+}
+
+let tailorUpgradeBusy = false;
+export async function upgradeBagStackSize(): Promise<CityActionResult> {
+  if (tailorUpgradeBusy) return { ok: false, message: "The tailor is working on your bag." };
+  tailorUpgradeBusy = true;
+  try {
+    const state = await loadCityState();
+    if (!state.tailorUnlocked) return { ok: false, message: "The Tailor Shop is not available yet." };
+    const bag = await loadBag();
+    if (!bag.unlocked) return { ok: false, message: "I need a bag first." };
+    if (bag.maxStackSize >= TAILOR_MAX_STACK_SIZE) return { ok: false, message: "Maximum stack size reached." };
+    const cost = tailorUpgradeLeatherCost(bag);
+    if (itemCount(bag, "leather") < cost) return { ok: false, message: "Bring the required Leather in your bag." };
+    const manaCost = tailorUpgradeManaCost(bag);
+    if (itemCount(bag, "stone_mana") < manaCost) return { ok: false, message: "Bring the required Mana Stones in your bag." };
+    const upgraded = { ...consumeItems(consumeItems(bag, "leather", cost), "stone_mana", manaCost), maxStackSize: Math.min(TAILOR_MAX_STACK_SIZE, bag.maxStackSize + (manaCost > 0 ? 2 : 1)) };
+    await AsyncStorage.setItem(PLAYER_BAG_KEY, JSON.stringify(upgraded));
+    return { ok: true, message: manaCost > 0 ? "Your bag's maximum stack size increased by 2." : "Your bag's maximum stack size increased by 1." };
+  } finally { tailorUpgradeBusy = false; }
 }
 
 export async function hireSupporter(id: SupporterId, runs: number): Promise<CityActionResult> {

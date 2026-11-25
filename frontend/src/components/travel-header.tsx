@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native";
 import React, { useCallback, useRef, useState } from "react";
 import { Image, Modal, StyleSheet, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -76,8 +77,8 @@ export default function TravelHeader({ locationName, showPortraitRow = false, on
   const [statusOpen, setStatusOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [templeBlessing, setTempleBlessing] = useState<Awaited<ReturnType<typeof activeTempleBlessing>>>(null);
-  const supporterTargetRef = useRef<View>(null);
-  const bagTargetRef = useRef<View>(null);
+  const supporterTargetRef = useRef<ViewInstance>(null);
+  const bagTargetRef = useRef<ViewInstance>(null);
 
   const reportLootTargets = useCallback(() => {
     if (!onLootTargetsChange) return;
@@ -174,11 +175,11 @@ export default function TravelHeader({ locationName, showPortraitRow = false, on
           }}
         >
           <TouchableOpacity style={styles.circleWrap} onPress={() => setStatusOpen(true)} activeOpacity={0.8}>
-            <Image source={getPlayerAvatarForStamina(avatarId, stamina)} style={styles.circleImg} resizeMode="cover" />
+            <Image source={getPlayerAvatarForStamina(avatarId, stamina, stats.level)} style={styles.circleImg} resizeMode="cover" />
           </TouchableOpacity>
           {supporterImage ? <View ref={supporterTargetRef} collapsable={false}><TouchableOpacity style={styles.supporterWrap} onPress={onSupporterPress} activeOpacity={0.82}><Image source={supporterImage} style={styles.supporterImg} /></TouchableOpacity></View> : null}
           <View ref={bagTargetRef} collapsable={false} onLayout={reportLootTargets}>
-            <BagIconButton unlocked={bag.unlocked} bagId={bag.bagId} pulsing={bagAttention} onPress={() => setBagOpen(true)} />
+            <BagIconButton bag={bag} unlocked={bag.unlocked} bagId={bag.bagId} pulsing={bagAttention} onPress={() => setBagOpen(true)} />
           </View>
         </View>
       )}
