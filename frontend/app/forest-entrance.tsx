@@ -1,3 +1,7 @@
+import { MonsterInfoModal } from "@/src/components/bestiary";
+import type { ForestMonsterId as BestiaryMonsterId } from "@/src/game/monster-definitions";
+import { MONSTER_IMAGES } from "@/src/assets/monster-images";
+import { useMonsterKnowledge } from "@/src/game/use-monster-knowledge";
 import type { ScrollViewInstance } from "react-native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
@@ -50,17 +54,6 @@ const BACKGROUNDS: Record<ReturnType<typeof forestAreaForFloor>, ImageSourceProp
 const ELDER_EMBER_ROOSTER_BACKGROUND = require("../assets/images/forest_heart_boss.webp");
 const HUNTERS_CAMP_BACKGROUND = require("../assets/images/hunters_camp.webp");
 const ENCOUNTER_SKIP_HOLD_MS = 900;
-const MONSTER_IMAGES: Record<ForestMonsterId, ImageSourcePropType> = {
-  forest_slime: require("../assets/images/forest_slime.png"),
-  feral_rabbit: require("../assets/images/feral_rabbit.png"),
-  wild_boar: require("../assets/images/wild_boar.png"),
-  wild_wolf: require("../assets/images/wild_wolf.png"),
-  ember_chick: require("../assets/images/ember_chick.png"),
-  ember_chicken: require("../assets/images/ember_chicken.png"),
-  ember_rooster: require("../assets/images/ember_rooster.png"),
-  goblin_forager: require("../assets/images/goblin_forager.png"),
-  elder_ember_rooster: require("../assets/images/elder_ember_rooster.png"),
-};
 const SUPPORTER_IMAGES: Record<SupporterId, ImageSourcePropType> = {
   normal: require("../assets/images/porter_normal.png"), healer: require("../assets/images/porter_healer.png"),
   cleric: require("../assets/images/porter_cleric.png"), botanist: require("../assets/images/porter_botanist.png"),
@@ -143,6 +136,7 @@ function ActionButton({ label, subtitle, disabled = false, danger = false, onPre
 export default function ForestEntranceScreen() {
   const { setManagedTimeout: setTimeout } = useManagedTimers();
   const router = useRouter();
+  const [infoMonster, setInfoMonster] = useState<BestiaryMonsterId>();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { crossfadeTo, stopGameplayMusic, playSoundEffect } = useAudioManager();
@@ -309,6 +303,7 @@ export default function ForestEntranceScreen() {
   const floor = state?.floors[String(floorNumber)] ?? null;
   const monsterState = floor?.monster ?? null;
   const monsterPhase = monsterState?.phase;
+  const monsterKnown = useMonsterKnowledge(monsterState?.id);
   const monster = monsterState ? FOREST_MONSTERS[monsterState.id] : null;
   const background = floor?.searchLocation === "Hunter's Camp"
     ? HUNTERS_CAMP_BACKGROUND
@@ -761,12 +756,12 @@ export default function ForestEntranceScreen() {
         /> : null}
         {monster && ((monsterState?.phase !== "defeated" && monsterState?.phase !== "avoided") || defeatedMonsterVisible) ? <View style={styles.monsterCard}>
           {monster.boss ? <Text style={styles.bossLabel}>BOSS</Text> : null}
-          <View style={[styles.monsterImageWrap, monster.boss && { height: 266.5 }]}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="View monster information" disabled={!monsterKnown || busy} onPress={() => setInfoMonster(monster.id)} style={[styles.monsterImageWrap, monster.boss && { height: 266.5 }]}>
             <Reanimated.Image source={MONSTER_IMAGES[monster.id]} style={[styles.monsterImage, monster.id === "elder_ember_rooster" && styles.elderMonsterImage, monsterAttackStyle]} resizeMode="contain" />
             {attackEffect ? <Image source={ATTACK_IMAGES[attackEffect]} style={styles.attackEffect} resizeMode="contain" /> : null}
-          </View>
-          <Text style={styles.monsterName}>{monster.name}</Text>
-          <View style={styles.monsterLifeRow}><View style={styles.monsterLifeTrack}><View style={[styles.monsterLifeFill, { width: `${monsterLifePercent * 100}%` }]} /></View><Text style={styles.monsterLifeText}>{monsterState!.life}/{monsterState!.maximumLife} LP</Text></View>
+          </TouchableOpacity>
+          <MonsterInfoModal id={infoMonster} onClose={() => setInfoMonster(undefined)} /><Text style={styles.monsterName}>{monster.name}</Text>
+          <View style={styles.monsterLifeRow}><View style={styles.monsterLifeTrack}><View style={[styles.monsterLifeFill, { width: `${(monsterKnown ? monsterLifePercent * 100 : 0)}%` }]} /></View><Text style={styles.monsterLifeText}>{monsterKnown ? `${monsterState!.life}/${monsterState!.maximumLife}` : "??/??"} LP</Text></View>
         </View> : null}
       </View> : null}
       {isRestArea ? <>

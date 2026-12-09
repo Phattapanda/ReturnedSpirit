@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
+import { Platform, StyleSheet, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
 import { Ionicons } from "@expo/vector-icons";
 import CharacterDialogFrame from "@/src/components/character-dialog-frame";
@@ -30,9 +30,10 @@ function RichText({ line }: { line: StoryDialogLine }) {
   const { t } = useLanguage();
   const text = t(line.text);
   const phrases = (line.highlightedPhrases ?? []).map(t);
-  if (!phrases.length) return <Text selectable style={styles.dialogText}>{text}</Text>;
+  // Selectable Android TextViews can take input focus when the dialog window opens.
+  if (!phrases.length) return <Text selectable={Platform.OS !== "android"} style={styles.dialogText}>{text}</Text>;
   const matcher = new RegExp(`(${phrases.map((phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
-  return <Text selectable style={styles.dialogText}>{text.split(matcher).map((part, index) => {
+  return <Text selectable={Platform.OS !== "android"} style={styles.dialogText}>{text.split(matcher).map((part, index) => {
     const highlighted = phrases.some((phrase) => phrase.toLocaleLowerCase() === part.toLocaleLowerCase());
     return <Text key={`${index}-${part}`} style={highlighted ? styles.highlight : undefined}>{part}</Text>;
   })}</Text>;

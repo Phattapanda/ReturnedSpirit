@@ -1,0 +1,25 @@
+{
+  "tool": "Built-in image_gen",
+  "references": [
+    "frontend/assets/images/ore_copper.png",
+    "frontend/assets/images/ore_silver.png"
+  ],
+  "prompts": [
+    {
+      "name": "stone_fire",
+      "prompt": "Create ONE standalone fantasy RPG inventory item icon matching the attached ore reference images closely: hand-painted angular rock facets, stylized realistic mineral texture, crisp dark outline with a very thin pale edge, strong readable silhouette at 256px, three-quarter view, centered isolated object occupying about 88% of a square canvas. Transparent background, no text, no frame, no ground, no cast shadow outside the object, no extra items. References are STYLE REFERENCES ONLY, not edit targets. A fire stone: a single chunky charcoal-gray rock with embedded vivid ember-red and orange crystalline seams, warm golden cores. Subtle inner luminosity contained inside cracks; no flames or floating particles. Distinct from ordinary copper ore through saturated fiery red crystals."
+    },
+    {
+      "name": "stone_lightning",
+      "prompt": "Create ONE standalone fantasy RPG inventory item icon matching the attached ore reference images closely: hand-painted angular rock facets, stylized realistic mineral texture, crisp dark outline with a very thin pale edge, strong readable silhouette at 256px, three-quarter view, centered isolated object occupying about 88% of a square canvas. Transparent background, no text, no frame, no ground, no cast shadow outside the object, no extra items. References are STYLE REFERENCES ONLY, not edit targets. A lightning stone: a single chunky dark slate rock with embedded bright golden-yellow crystals and jagged branching yellow mineral veins reminiscent of lightning. Restrained luminous crack centers contained in the stone, no external lightning bolts or particles."
+    },
+    {
+      "name": "stone_water",
+      "prompt": "Create ONE standalone fantasy RPG inventory item icon matching the attached ore reference images closely: hand-painted angular rock facets, stylized realistic mineral texture, crisp dark outline with a very thin pale edge, strong readable silhouette at 256px, three-quarter view, centered isolated object occupying about 88% of a square canvas. Transparent background, no text, no frame, no ground, no cast shadow outside the object, no extra items. References are STYLE REFERENCES ONLY, not edit targets. A water stone: a single chunky cool-gray rock with embedded deep blue and turquoise crystalline mineral veins and facets, glassy aqua highlights suggesting water. Solid natural mineral, no water droplets, splashes, floating particles or container."
+    },
+    {
+      "name": "fossil",
+      "prompt": "Create ONE standalone fantasy RPG inventory item icon matching the attached ore reference images closely: hand-painted angular rock facets, stylized realistic mineral texture, crisp dark outline with a very thin pale edge, strong readable silhouette at 256px, three-quarter view, centered isolated object occupying about 88% of a square canvas. Transparent background, no text, no frame, no ground, no cast shadow outside the object, no extra items. References are STYLE REFERENCES ONLY, not edit targets. A fossil: a single irregular flattened warm gray-brown sedimentary stone with a clearly recognizable cream-beige spiral ammonite shell fossil embedded in its face, raised ribs and weathered rock edges. Matte earthy material, no magical glow, no skeleton or extra objects."
+    }
+  ]
+}

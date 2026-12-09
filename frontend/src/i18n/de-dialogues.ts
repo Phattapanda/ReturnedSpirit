@@ -1,4 +1,7 @@
 export const germanDialogues: Record<string, string> = {
+  "Now you look like a genuine adventurer. Here, take this, I heard you can use these at the tailor shop.": "Jetzt siehst du wie ein echter Abenteurer aus. Hier, nimm das. Ich habe gehört, dass du es beim Schneider gebrauchen kannst.",
+  "You’re looking a bit stronger now. That means I don’t have to worry as much. Here, I found this; perhaps you can make use of it.": "Du siehst jetzt etwas stärker aus. Da muss ich mir nicht mehr so viele Sorgen machen. Hier, das habe ich gefunden; vielleicht kannst du es gebrauchen.",
+  "It’s great that you’re exercising, but please don’t overdo it. Here’s a little something to help you refuel.": "Es ist toll, dass du trainierst, aber übertreib es bitte nicht. Hier ist eine Kleinigkeit, damit du wieder zu Kräften kommst.",
   "Change selection (-3 Favor)": "Angebot wechseln (-3 Gunst)",
   "Selection changed. Merchant Favor decreased by 3.": "Angebot gewechselt. Die Gunst beim Händler sinkt um 3.",
   "You need at least 3 Merchant Favor.": "Du brauchst mindestens 3 Gunst beim Händler.",

@@ -456,8 +456,8 @@ export type BlacksmithRecipe = {
 };
 
 export const BLACKSMITH_SMELTING_RECIPES: readonly BlacksmithRecipe[] = [
-  { id: "smelt_iron", input: [{ itemId: "ore_iron", quantity: 3 }], outputItemId: "ingot_iron", outputQuantity: 1, priceCopper: 50 },
-  { id: "smelt_copper", input: [{ itemId: "ore_copper", quantity: 3 }], outputItemId: "ingot_copper", outputQuantity: 1, priceCopper: 100 },
+  { id: "smelt_iron", input: [{ itemId: "ore_iron", quantity: 3 }], outputItemId: "ingot_iron", outputQuantity: 1, priceCopper: 100 },
+  { id: "smelt_copper", input: [{ itemId: "ore_copper", quantity: 3 }], outputItemId: "ingot_copper", outputQuantity: 1, priceCopper: 50 },
   { id: "smelt_steel", input: [{ itemId: "ore_iron", quantity: 2 }, { itemId: "coal", quantity: 2 }], outputItemId: "ingot_steel", outputQuantity: 1, priceCopper: 150 },
   { id: "smelt_silver", input: [{ itemId: "ore_silver", quantity: 3 }], outputItemId: "ingot_silver", outputQuantity: 1, priceCopper: 200 },
   { id: "smelt_gold", input: [{ itemId: "ore_gold", quantity: 3 }], outputItemId: "ingot_gold", outputQuantity: 1, priceCopper: 400 },

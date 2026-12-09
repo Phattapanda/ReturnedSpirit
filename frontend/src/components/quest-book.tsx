@@ -1,6 +1,6 @@
 import type { ViewInstance } from "react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
+import { Animated, Image, Keyboard, Modal, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
 
 import { DIALOG_CHARACTER_ASSETS, RUPERT_DIALOG_SCALE } from "@/src/assets/dialog-character-assets";
@@ -11,7 +11,7 @@ import { loadCoachmanEscortState, type CoachmanEscortPhase } from "@/src/game/co
 import { isGuestAreaComplete, loadPostGuestTutorialState } from "@/src/game/post-guest-tutorial";
 import { loadQuestBookUnlocked, subscribeQuestBookUnlocked } from "@/src/game/questbook-system";
 import { loadElapsedDays, loadTitheState } from "@/src/game/tithe-system";
-import { claimTavernQuest, loadTavernQuestState, markAleIngredientsDialogueSeen, repairLegacyCleanQuestReward, subscribeTavernQuests, type TavernQuestId } from "@/src/game/tavern-quest-system";
+import { claimTavernQuest, loadLevelQuestProgress, loadTavernQuestState, markAleIngredientsDialogueSeen, repairLegacyCleanQuestReward, subscribeTavernQuests, type TavernQuestId } from "@/src/game/tavern-quest-system";
 import { DEFAULT_BAG, PLAYER_BAG_KEY, normalizePlayerBagData, type PlayerBagData } from "@/src/game/item-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { countRupertQuestCoal } from "@/src/game/tavern-quest-system";
@@ -20,9 +20,12 @@ import { UI_NOTIFICATION_DURATION_MS } from "@/src/ui/timings";
 import { hasGuestRoomUpgradeItem, loadGuestRoomState, subscribeGuestRoomState, unlockGuestRoomOffer } from "@/src/game/guest-room-system";
 
 type QuestTab = "open" | "complete";
-type QuestBookEntry = { requirements?: { label: string; owned: number; needed: number }[]; id: string; source: string; title: string; detail: string; emphasizedDetail?: string; tab: QuestTab; ready?: boolean; progress?: string; reward?: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; tavernQuestId?: TavernQuestId };
+type QuestBookEntry = { requirements?: { label: string; owned: number; needed: number }[]; id: string; source: string; title: string; detail: string; emphasizedDetail?: string; tab: QuestTab; ready?: boolean; progress?: string; reward?: "outfit_leather" | "recipe" | "potato_soup" | "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; tavernQuestId?: TavernQuestId };
 const NPC_ESCORT_PHASES = new Set<CoachmanEscortPhase>(["accepted", "journey", "combat", "post_combat", "city_arrival", "city_exploration"]);
 const REWARD_IMAGES: Record<NonNullable<QuestBookEntry["reward"]>, ImageSourcePropType> = {
+  outfit_leather: require("../../assets/images/leather.png"),
+  recipe: require("../../assets/images/recipe.png"),
+  potato_soup: require("../../assets/images/soup_potato.png"),
   guest_capacity: require("../../assets/images/questbook.png"),
   fertilizer: require("../../assets/images/fertilizer.png"),
   potion: require("../../assets/images/potion_stamina_low_grade.png"), carrot_seed: require("../../assets/images/seed_carrot.png"), copper: require("../../assets/images/coin_copper.png"), ale_upgrade: require("../../assets/images/questbook.png"), guest_rooms: require("../../assets/images/gotodormitory.png"),
@@ -35,7 +38,7 @@ function coachmanObjective(phase: CoachmanEscortPhase) {
 }
 
 async function loadQuestBookEntries(): Promise<QuestBookEntry[]> {
-  const [city, escort, post, tavern, tithe, elapsedDays, guestState, guestRoom, rawBag] = await Promise.all([loadCityState(), loadCoachmanEscortState(), loadPostGuestTutorialState(), loadTavernQuestState(), loadTitheState(), loadElapsedDays(), loadGuestState(), loadGuestRoomState(), AsyncStorage.getItem(PLAYER_BAG_KEY)]);
+  const [city, escort, post, tavern, tithe, elapsedDays, guestState, guestRoom, rawBag, level] = await Promise.all([loadCityState(), loadCoachmanEscortState(), loadPostGuestTutorialState(), loadTavernQuestState(), loadTitheState(), loadElapsedDays(), loadGuestState(), loadGuestRoomState(), AsyncStorage.getItem(PLAYER_BAG_KEY), loadLevelQuestProgress()]);
   let bag = { ...DEFAULT_BAG, slots: [...DEFAULT_BAG.slots] };
   try { if (rawBag) bag = normalizePlayerBagData(JSON.parse(rawBag)); } catch { /* use an empty normalized bag */ }
   const entries: QuestBookEntry[] = [];
@@ -94,6 +97,9 @@ async function loadQuestBookEntries(): Promise<QuestBookEntry[]> {
     entries.push({ id: "tithe-debt", source: "Civil Servant", title: "Outstanding Tithe", detail: `The Civil Servant returns in ${daysRemaining} day${daysRemaining === 1 ? "" : "s"}.`, tab: "open" });
   }
   const addTavern = (id: TavernQuestId, title: string, detail: string, ready: boolean, progress: string | undefined, reward: QuestBookEntry["reward"]) => entries.push({ id: `tavern-${id}`, source: "Rupert", title, detail, tab: tavern.claimed[id] ? "complete" : "open", ready, progress, reward, tavernQuestId: id });
+  addTavern("reach_level_5", "Reach Level 5.", "Exercise in the garden.", level >= 5, `${Math.min(level, 5)}/5`, "potato_soup");
+  if (tavern.claimed.reach_level_5) addTavern("reach_level_10", "Reaching Level 10.", "Exercise in the garden or fight against monsters.", level >= 10, `${Math.min(level, 10)}/10`, "recipe");
+  if (tavern.claimed.reach_level_10) addTavern("reach_level_25", "Reaching Level 25.", "Exercise in the garden or defeat monsters.", level >= 25, `${Math.min(level, 25)}/25`, "outfit_leather");
   if (tavern.coalQuestUnlocked) {
     const coal = await countRupertQuestCoal();
     addTavern("rupert_coal", "Bring 10 coal to Rupert.", "Collect Coal in your bag or Garden Storage, then click Done to give 10 to Rupert. Reward: Guest maximum increases by 1.", coal >= 10, tavern.claimed.rupert_coal ? "10/10" : `${Math.min(10, coal)}/10`, "guest_capacity");
@@ -134,6 +140,9 @@ function QuestDetail({ entry }: { entry: QuestBookEntry }) {
 }
 
 function rewardDialog(id: TavernQuestId): StoryDialogLine[] {
+  if (id === "reach_level_25") return [{ speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "Now you look like a genuine adventurer. Here, take this, I heard you can use these at the tailor shop." }];
+  if (id === "reach_level_10") return [{ speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "You’re looking a bit stronger now. That means I don’t have to worry as much. Here, I found this; perhaps you can make use of it." }];
+  if (id === "reach_level_5") return [{ speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.normal, characterScale: RUPERT_DIALOG_SCALE, text: "It’s great that you’re exercising, but please don’t overdo it. Here’s a little something to help you refuel." }];
   if (id === "rupert_coal") return [{ speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "Thank you very much! A cozy, warm tavern will attract more guests." }];
   if (id === "serve_guests") return [
     { speaker: "Rupert", portrait: DIALOG_CHARACTER_ASSETS.rupert.laugh, characterScale: RUPERT_DIALOG_SCALE, text: "Wow, it’s really gotten livelier. That reminds me of the old days." },
@@ -173,12 +182,18 @@ export default function QuestBookButton({ size = 38, disabled = false, onBagUpda
   const flightLayerRef = useRef<ViewInstance>(null);
   const [flightReward, setFlightReward] = useState<NonNullable<QuestBookEntry["reward"]>>("potion");
   const rewardX = useRef(new Animated.Value(0)).current, rewardY = useRef(new Animated.Value(0)).current, rewardScale = useRef(new Animated.Value(1)).current, rewardOpacity = useRef(new Animated.Value(0)).current;
-  async function refresh() { setEntries(await loadQuestBookEntries()); }
+  async function refresh() {
+    const nextEntries = await loadQuestBookEntries();
+    // Claim notifications arrive before the reward dialog is ready. Keep the
+    // visible list stable until it has been replaced by that dialog.
+    if (!claimBusy.current) setEntries(nextEntries);
+  }
   useEffect(() => { let active = true; void Promise.all([loadQuestBookUnlocked(), loadQuestBookEntries(), repairLegacyCleanQuestReward()]).then(([value, initialEntries, repairedBag]) => { if (active) { setUnlocked(value); setEntries(initialEntries); if (repairedBag) onBagUpdated?.(repairedBag); } }); const a = subscribeQuestBookUnlocked((value) => { if (active) setUnlocked(value); }); const b = subscribeTavernQuests(() => { if (active) void refresh(); }); const c = subscribeGuestRoomState(() => { if (active) void refresh(); }); return () => { active = false; a(); b(); c(); }; }, [onBagUpdated]);
   const hasReadyQuest = entries.some((entry) => entry.tab === "open" && entry.ready);
   const visibleEntries = useMemo(() => entries.filter((entry) => entry.tab === tab), [entries, tab]);
   async function openQuestBook() {
     if (disabled) return;
+    Keyboard.dismiss();
     const tavern = await loadTavernQuestState();
     if (tavern.claimed.serve_water && !tavern.aleIngredientsDialogueSeen) {
       setDialog({ lines: rewardDialog("serve_water"), index: 0, reward: "ale_upgrade" });
@@ -191,13 +206,14 @@ export default function QuestBookButton({ size = 38, disabled = false, onBagUpda
   async function claim(entry: QuestBookEntry) {
     if (!entry.tavernQuestId || !entry.ready || !entry.reward || claimBusy.current) return;
     claimBusy.current = true;
+    Keyboard.dismiss();
     try {
     const result = await claimTavernQuest(entry.tavernQuestId);
     if (!result.ok) { showFloating(result.reason === "bag_full" ? "Make some some free space in your bag." : "This quest is not ready yet."); return; }
     if (result.playerBag) onBagUpdated?.(result.playerBag);
     setVisible(false); setFlightReward(entry.reward); setDialog({ lines: rewardDialog(entry.tavernQuestId), index: 0, reward: entry.reward }); await refresh();
     } catch { showFloating("Could not claim this reward. Please try again."); }
-    finally { claimBusy.current = false; }
+    finally { claimBusy.current = false; void refresh(); }
   }
   function flyReward(reward: NonNullable<QuestBookEntry["reward"]>) {
     setFlightVisible(true);
@@ -207,7 +223,7 @@ export default function QuestBookButton({ size = 38, disabled = false, onBagUpda
         Animated.parallel([Animated.timing(rewardX, { toValue: target.x, duration: 720, useNativeDriver: true }), Animated.timing(rewardY, { toValue: target.y, duration: 720, useNativeDriver: true }), Animated.timing(rewardScale, { toValue: .42, duration: 720, useNativeDriver: true })]).start(() => Animated.timing(rewardOpacity, { toValue: 0, duration: 120, useNativeDriver: true }).start(() => setFlightVisible(false)));
       };
       const fallback = reward === "copper" ? { x: width - 62, y: 62 } : reward === "carrot_seed" || reward === "fertilizer" ? { x: width * .26, y: height - 74 } : { x: width - 58, y: 165 };
-      const targetRef = reward === "potion" ? bagTargetRef?.current : reward === "carrot_seed" || reward === "fertilizer" ? gardenTargetRef?.current : null;
+      const targetRef = reward === "potion" || reward === "potato_soup" || reward === "recipe" || reward === "outfit_leather" ? bagTargetRef?.current : reward === "carrot_seed" || reward === "fertilizer" ? gardenTargetRef?.current : null;
       if (!targetRef) {
         begin(fallback);
         return;
@@ -226,17 +242,21 @@ export default function QuestBookButton({ size = 38, disabled = false, onBagUpda
   async function advanceDialog(skip = false) { if (!dialog) return; if (!skip && dialog.index < dialog.lines.length - 1) { setDialog({ ...dialog, index: dialog.index + 1 }); return; } if (dialog.reward === "ale_upgrade") await markAleIngredientsDialogueSeen(); else if (dialog.reward === "guest_rooms") await unlockGuestRoomOffer(); else flyReward(dialog.reward); setDialog(null); }
   return <>
     <View style={{ width: Math.round(size * 1.33), height: size }}>{unlocked ? <TouchableOpacity style={[styles.button, disabled && styles.disabled]} onPress={() => void openQuestBook()} disabled={disabled} accessibilityLabel="Open questbook"><Image source={require("../../assets/images/questbook.png")} style={styles.icon} resizeMode="contain" />{hasReadyQuest ? <View style={styles.readyBadge}><Text style={styles.readyBadgeText}>✓</Text></View> : null}</TouchableOpacity> : null}</View>
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.overlay}><View style={styles.panel}>
+    {/* Keep one native window throughout claiming, dialogue and reward flight.
+        Closing one Modal while opening another causes focus/window flicker on Android. */}
+    <Modal visible={visible || !!dialog || flightVisible} transparent animationType="none" onRequestClose={() => { if (!dialog && !flightVisible && !claimBusy.current) setVisible(false); }}>
+      {visible && !dialog && !flightVisible ? <><View style={styles.overlay}><View style={styles.panel}>
       <View style={styles.titleRow}><Image source={require("../../assets/images/questbook.png")} style={styles.titleIcon} resizeMode="contain" /><View pointerEvents="none" style={styles.titleCenter}><Text style={styles.title}>Questbook</Text></View><TouchableOpacity style={styles.closeButton} onPress={() => setVisible(false)}><Text style={styles.closeText}>×</Text></TouchableOpacity></View>
       <View style={styles.tabs}>{(["open", "complete"] as QuestTab[]).map((value) => <TouchableOpacity key={value} style={[styles.tab, tab === value && styles.tabActive]} onPress={() => setTab(value)}><Text style={[styles.tabText, tab === value && styles.tabTextActive]}>{value === "open" ? "Open" : "Complete"}</Text></TouchableOpacity>)}</View>
       <ScrollView contentContainerStyle={styles.list}>{loading ? <Text style={styles.empty}>Loading quests…</Text> : null}{!loading && visibleEntries.length === 0 ? <Text style={styles.empty}>{tab === "open" ? "You have no open quests." : "No quests completed yet."}</Text> : null}
-        {!loading && visibleEntries.map((entry) => <View key={entry.id} style={[styles.questCard, entry.ready && entry.tab === "open" && styles.questReady]}><View style={styles.questHeader}><Text style={styles.source}>{entry.source}</Text><Text style={[styles.status, entry.ready && styles.ready]}>{entry.tab === "complete" ? "Complete" : entry.ready ? "Ready" : "Open"}</Text></View><Text style={styles.questTitle}>{entry.title}</Text><QuestDetail entry={entry} />{entry.progress ? <Text style={styles.progress}>Progress: {entry.progress}</Text> : null}{entry.reward === "fertilizer" ? <Text style={styles.rewardText}>Reward: 5 Standard Fertilizer</Text> : entry.reward === "copper" ? <View style={styles.rewardRow}><Text style={styles.rewardText}>Reward: 25</Text><Image source={REWARD_IMAGES.copper} style={styles.coinIcon} /></View> : entry.reward === "ale_upgrade" ? <Text style={styles.rewardText}>Reward: New Upgrade</Text> : entry.reward === "guest_rooms" ? <Text style={styles.rewardText}>Reward: Build Guest Rooms</Text> : null}{entry.tab === "open" && entry.tavernQuestId ? <TouchableOpacity style={[styles.doneButton, !entry.ready && styles.doneDisabled]} disabled={!entry.ready} onPress={() => void claim(entry)}><Text style={styles.doneText}>Done</Text></TouchableOpacity> : null}</View>)}
-      </ScrollView></View></View>{floatingMessage ? <View pointerEvents="none" style={styles.floating}><Text style={styles.floatingText}>{floatingMessage}</Text></View> : null}</Modal>
-    <Modal visible={!!dialog || flightVisible} transparent animationType="none" onRequestClose={() => {}}>
+        {!loading && visibleEntries.map((entry) => <View key={entry.id} style={[styles.questCard, entry.ready && entry.tab === "open" && styles.questReady]}><View style={styles.questHeader}><Text style={styles.source}>{entry.source}</Text><Text style={[styles.status, entry.ready && styles.ready]}>{entry.tab === "complete" ? "Complete" : entry.ready ? "Ready" : "Open"}</Text></View><Text style={styles.questTitle}>{entry.title}</Text><QuestDetail entry={entry} />{entry.progress ? <Text style={styles.progress}>Progress: {entry.progress}</Text> : null}{entry.reward === "outfit_leather" ? <Text style={styles.rewardText}>Reward: New Outfit, 9× Leather</Text> : entry.reward === "recipe" ? <Text style={styles.rewardText}>Reward: 2× Recipe</Text> : entry.reward === "potato_soup" ? <Text style={styles.rewardText}>Reward: 2× Potato Soup</Text> : entry.reward === "fertilizer" ? <Text style={styles.rewardText}>Reward: 5 Standard Fertilizer</Text> : entry.reward === "copper" ? <View style={styles.rewardRow}><Text style={styles.rewardText}>Reward: 25</Text><Image source={REWARD_IMAGES.copper} style={styles.coinIcon} /></View> : entry.reward === "ale_upgrade" ? <Text style={styles.rewardText}>Reward: New Upgrade</Text> : entry.reward === "guest_rooms" ? <Text style={styles.rewardText}>Reward: Build Guest Rooms</Text> : null}{entry.tab === "open" && entry.tavernQuestId ? <TouchableOpacity style={[styles.doneButton, !entry.ready && styles.doneDisabled]} disabled={!entry.ready} onPress={() => void claim(entry)}><Text style={styles.doneText}>Done</Text></TouchableOpacity> : null}</View>)}
+      </ScrollView></View></View>{floatingMessage ? <View pointerEvents="none" style={styles.floating}><Text style={styles.floatingText}>{floatingMessage}</Text></View> : null}</> : null}
+      {dialog || flightVisible ? (
       <View ref={flightLayerRef} collapsable={false} style={styles.dialogLayer} pointerEvents="box-none">
         <StoryDialogOverlay visible={!!dialog} line={dialog?.lines[dialog.index] ?? null} onContinue={() => { void advanceDialog(false); }} onSkip={() => { void advanceDialog(true); }} />
-        <Animated.View pointerEvents="none" style={[styles.flyingReward, { opacity: rewardOpacity, transform: [{ translateX: rewardX }, { translateY: rewardY }, { scale: rewardScale }] }]}><Image source={REWARD_IMAGES[flightReward]} style={styles.flyingRewardImage} resizeMode="contain" />{flightReward === "fertilizer" && <Text style={{ color: "white", fontWeight: "700", position: "absolute", right: 0, bottom: 0 }}>×5</Text>}</Animated.View>
+        <Animated.View pointerEvents="none" style={[styles.flyingReward, { opacity: rewardOpacity, transform: [{ translateX: rewardX }, { translateY: rewardY }, { scale: rewardScale }] }]}><Image source={REWARD_IMAGES[flightReward]} style={styles.flyingRewardImage} resizeMode="contain" />{(flightReward === "fertilizer" || flightReward === "potato_soup" || flightReward === "recipe" || flightReward === "outfit_leather") && <Text style={{ color: "white", fontWeight: "700", position: "absolute", right: 0, bottom: 0 }}>{flightReward === "outfit_leather" ? "×9" : flightReward === "fertilizer" ? "×5" : "×2"}</Text>}</Animated.View>
       </View>
+      ) : null}
     </Modal>
   </>;
 }

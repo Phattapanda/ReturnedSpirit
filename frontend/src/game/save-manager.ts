@@ -1,3 +1,4 @@
+import { MINE_KEY } from "@/src/game/mine-system";
 import { WATER_STORAGE_KEY, DEFAULT_WATER_STORAGE } from "@/src/game/water-storage";
 /**
  * save-manager.ts
@@ -122,6 +123,7 @@ export const ALL_SNAPSHOT_KEYS: string[] = [
   KITCHEN_SMALL_CRATE_KEY,
   "@kitchen:crate2",
   "@kitchen:crate3",
+  MINE_KEY,
   FOREST_DUNGEON_KEY,
   FOREST_FIGHT_SNAPSHOT_KEY,
   COACHMAN_ESCORT_KEY,

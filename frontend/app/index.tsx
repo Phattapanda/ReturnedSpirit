@@ -35,6 +35,8 @@ const NATIVE_IAP_AVAILABLE = IN_APP_PURCHASES_ENABLED && (process.env.EXPO_OS ==
 const MENU_ITEMS = [
   { id: "new-game", label: "New Game", icon: "sword-cross" as const },
   { id: "load-game", label: "Load Game", icon: "bookmark-multiple-outline" as const },
+  { id: "bestiary", label: "Bestiary", icon: "book-open-page-variant" as const },
+  { id: "glossary", label: "Glossary", icon: "book-open-page-variant" as const },
   { id: "settings", label: "Settings", icon: "cog-outline" as const },
   { id: "support", label: "Support", icon: "email-outline" as const },
 ] as const;

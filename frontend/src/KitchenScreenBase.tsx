@@ -1,3 +1,5 @@
+import GlossaryItemButton from "@/src/components/item-glossary";
+import { OWNED_ITEM_KEYS, ownedItemsFromWrite } from "@/src/game/item-glossary";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import ItemGradeBadge from "@/src/components/item-grade-badge";
 import { loadWaterStorage, consumeStoredWater } from "@/src/game/water-storage";
@@ -713,6 +715,17 @@ export default function KitchenScreen({
     return () => { void setPlaytimePaused(false); };
   }, [showMenu]);
   const [showRecipes, setShowRecipes] = useState(false);
+  const [ownedRecipeCategories, setOwnedRecipeCategories] = useState<Set<RecipeCategoryId>>(new Set());
+  async function openRecipes() {
+    // Include stored tools, not just the tool currently placed in the crafting slot.
+    const stored = await AsyncStorage.multiGet([...OWNED_ITEM_KEYS]);
+    const categories = stored.flatMap(([key, raw]) => raw ? ownedItemsFromWrite(key, raw) : [])
+      .map(item => recipeCategoryForTool(item.id))
+      .filter((category): category is RecipeCategoryId => category !== null);
+    setOwnedRecipeCategories(new Set(categories));
+    setRecipeCategory(null);
+    setShowRecipes(true);
+  }
   const [recipeCategory, setRecipeCategory] = useState<RecipeCategoryId | null>(null);
   const [recipeSlotSize, setRecipeSlotSize] = useState(44);
   const [discoveredRecipeIds, setDiscoveredRecipeIds] = useState<string[]>([]);
@@ -780,7 +793,6 @@ export default function KitchenScreen({
     return () => { active = false; unsubscribe(); };
   }, []);
   const [guestCalendarDaySerial, setGuestCalendarDaySerial] = useState(0);
-  const [barWidth, setBarWidth] = useState(0);
 
   // ── Game state
   const [staminaCurrent, setStaminaCurrent] = useState(20);
@@ -884,6 +896,7 @@ export default function KitchenScreen({
   const craftFlightTargetSlots = useRef<number[]>([]);
   const craftFlightTable = useRef<(BagItem | null)[]>([]);
   const craftOutputFlightActiveRef = useRef(false);
+  const craftFlightBatchRef = useRef(0);
   // Cooking drag-and-drop: each occupied input slot owns its GestureDetector,
   // mirroring the reliable Day-1 soup pattern. The source slot is therefore known
   // before the gesture starts; no global hit-test/source discovery is needed.
@@ -1323,6 +1336,8 @@ export default function KitchenScreen({
   }
 
   useEffect(() => () => {
+    craftFlightBatchRef.current += 1;
+    craftOutputFlightActiveRef.current = false;
     if (staminaCountTimer.current) clearInterval(staminaCountTimer.current);
     if (normalConsumeUnlockTimer.current) clearTimeout(normalConsumeUnlockTimer.current);
   }, [clearInterval, clearTimeout]);
@@ -4347,7 +4362,33 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     setTimeout(() => { setCraftingInteractionLocked(false); }, 2000);
   }
 
-  function flyNextCraftOutput(outputIndex: number, tutorialCraft: boolean) {
+  // These callbacks run on JS. Worklets only send primitive identifiers back;
+  // capturing refs or a completed table in a worklet snapshots an earlier batch.
+  function completeCraftOutput(outputIndex: number, tutorialCraft: boolean, batch: number) {
+    if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
+    if (outputIndex + 1 < craftFlightOutputs.current.length) {
+      flyNextCraftOutput(outputIndex + 1, tutorialCraft, batch);
+    } else {
+      finishCraft(tutorialCraft, craftFlightTable.current);
+    }
+  }
+
+  function landCraftOutput(outputIndex: number, tutorialCraft: boolean, batch: number) {
+    if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
+    const output = craftFlightOutputs.current[outputIndex];
+    const targetSlot = craftFlightTargetSlots.current[outputIndex];
+    if (!output || targetSlot === undefined) return;
+    const landedTable = craftFlightTable.current.slice();
+    landedTable[targetSlot] = output;
+    craftFlightTable.current = landedTable;
+    setTableItems(landedTable);
+    soupVis.value = withTiming(0, { duration: 120 }, (done) => {
+      if (done) runOnJS(completeCraftOutput)(outputIndex, tutorialCraft, batch);
+    });
+  }
+
+  function flyNextCraftOutput(outputIndex: number, tutorialCraft: boolean, batch: number) {
+    if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
     const output = craftFlightOutputs.current[outputIndex];
     const targetSlot = craftFlightTargetSlots.current[outputIndex];
     if (!output || targetSlot === undefined) {
@@ -4355,33 +4396,14 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
       return;
     }
 
-    const landOutput = () => {
-      const landedTable = craftFlightTable.current.slice();
-      landedTable[targetSlot] = output;
-      craftFlightTable.current = landedTable;
-      // Animation progress is presentation only. The authoritative table already
-      // contains every output, including byproducts still flying to their slots.
-      setTableItems(landedTable);
-
-      // Keep the flying image above the newly-rendered slot for one frame, then
-      // fade it out before dispatching the next crafted item.
-      soupVis.value = withTiming(0, { duration: 120 }, (done) => {
-        if (!done) return;
-        if (outputIndex + 1 < craftFlightOutputs.current.length) {
-          runOnJS(flyNextCraftOutput)(outputIndex + 1, tutorialCraft);
-        } else {
-          runOnJS(finishCraft)(tutorialCraft, landedTable);
-        }
-      });
-    };
-
     measureCenterInRoot(craftResultSlotRef.current, null, (from) => {
       measureCenterInRoot(
         tableSlotRefs.current[targetSlot],
         layouts.current.tableSlots[targetSlot],
         (to) => {
+          if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
           if (!from || !to) {
-            landOutput();
+            landCraftOutput(outputIndex, tutorialCraft, batch);
             return;
           }
 
@@ -4390,6 +4412,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
           // Wait for React to render this output's image before revealing the
           // shared flying overlay, otherwise the stale Bucket flashes first.
           requestAnimationFrame(() => {
+            if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
             if (to.w > 0) soupFlySize.value = to.w * 0.80;
             soupX.value = from.x;
             soupY.value = from.y;
@@ -4397,7 +4420,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
             soupVis.value = 1;
             soupX.value = withTiming(to.x, { duration: FLY_MS });
             soupY.value = withTiming(to.y, { duration: FLY_MS }, (done) => {
-              if (done) runOnJS(landOutput)();
+              if (done) runOnJS(landCraftOutput)(outputIndex, tutorialCraft, batch);
             });
           });
         },
@@ -4411,6 +4434,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     initialTable: (BagItem | null)[],
     tutorialCraft: boolean,
   ) {
+    const batch = ++craftFlightBatchRef.current;
     craftFlightOutputs.current = outputs;
     craftFlightTargetSlots.current = targetSlots;
     craftFlightTable.current = initialTable;
@@ -4427,8 +4451,9 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
     AsyncStorage.setItem(KITCHEN_TABLE_KEY, JSON.stringify(completedTable)).catch(() => {});
     // The result remains visible until the overlay has been positioned over it.
     requestAnimationFrame(() => {
+      if (batch !== craftFlightBatchRef.current || !craftOutputFlightActiveRef.current) return;
       setCraftResult(null);
-      flyNextCraftOutput(0, tutorialCraft);
+      flyNextCraftOutput(0, tutorialCraft, batch);
     });
   }
 
@@ -5054,7 +5079,6 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
                   onLayout={(e) => {
                     const w = e.nativeEvent.layout.width;
                     barWidthSV.value = w;
-                    setBarWidth(w);
                   }}
                 >
                   <Animated.View style={[styles.statBarFill, styles.staminaFill, staminaFillStyle]}>
@@ -5072,9 +5096,9 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
             <View style={styles.statBarOuter}>
               <Ionicons name="heart" size={13} color="#CC2200" />
               <View style={styles.statBarTrack}>
-                <View style={[styles.statBarFill, styles.lifeFill, { width: (lifeCurrent / 30) * (barWidth || 0) }]} />
+                <View style={[styles.statBarFill, styles.lifeFill, { width: `${Math.max(0, Math.min(1, lifeCurrent / Math.max(1, playerStats.maximumLife))) * 100}%` }]} />
               </View>
-              <Text style={styles.statBarText}>{lifeCurrent}/30</Text>
+              <Text style={styles.statBarText}>{lifeCurrent}/{playerStats.maximumLife}</Text>
             </View>
           </View>
           <View ref={questBookTargetRef} collapsable={false}>
@@ -5245,8 +5269,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
                     activeOpacity={0.7}
                     onPress={() => {
                       if (!craftResult && !tutActive) {
-                        setRecipeCategory(null);
-                        setShowRecipes(true);
+                        void openRecipes();
                       }
                     }}
                     disabled={!!craftResult}
@@ -5669,6 +5692,8 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
               { icon: "save-outline" as const,   label: "Save",      action: handleManualSave },
               { icon: "home-outline" as const,   label: "Main Menu", action: handleMainMenu },
               { icon: "mail-outline" as const, label: "Support", action: () => { setShowMenu(false); router.push("/support"); } },
+              { icon: "library-outline" as const, label: "Glossary", action: () => { setShowMenu(false); router.push("/glossary"); } },
+              { icon: "library-outline" as const, label: "Bestiary", action: () => { setShowMenu(false); router.push("/bestiary"); } },
               { icon: "settings-outline" as const, label: "Settings", action: () => { setShowMenu(false); router.push("/settings"); } },
             ].map((item) => (
               <TouchableOpacity key={item.label} style={styles.menuRow} onPress={item.action} activeOpacity={0.7}>
@@ -6003,7 +6028,9 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
                     const discoveredCount = allRecipes.filter((recipe) => isRecipeVisibleInBook(recipe.id, discoveredRecipeIds)).length;
                     return (
                       <TouchableOpacity key={category.id} style={styles.recipeCategoryCard} onPress={() => setRecipeCategory(category.id)} activeOpacity={0.75}>
-                        <Image source={category.image} style={styles.recipeCategoryImage} resizeMode="contain" resizeMethod="resize" />
+                        {ownedRecipeCategories.has(category.id)
+                          ? <Image source={category.image} style={styles.recipeCategoryImage} resizeMode="contain" resizeMethod="resize" />
+                          : <View style={[styles.recipeCategoryImage, styles.recipeUnknownTool]}><Text style={styles.recipeQuestionMark}>?</Text></View>}
                         <Text style={styles.recipeCategoryName}>{category.label}</Text>
                         <Text style={styles.recipeCategoryCount}>{discoveredCount}/{allRecipes.length} discovered</Text>
                       </TouchableOpacity>
@@ -6127,6 +6154,7 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
                   <Text style={styles.detailContents}>Contains: {kitchenDetailItem.containedQuantity}× {kitchenDetailItem.containedItem}</Text>
                 )}
                 <Text style={styles.detailDesc}>{ITEM_CATALOG[kitchenDetailItem.id]?.description ?? ""}</Text>
+                <GlossaryItemButton itemId={kitchenDetailItem.id} />
                 {kitchenDetailItem.id === "magical_paint" && <TouchableOpacity style={styles.detailClose} onPress={() => { void handleUseMagicalPaint(tableItemsRef.current.findIndex(item => item?.id === "magical_paint")); }}><Text style={styles.detailName}>Use Magical Paint</Text></TouchableOpacity>}
                 {kitchenDetailItem.id === "recipe" && <TouchableOpacity style={styles.detailClose} onPress={() => { void handleReadTableRecipe(); }}>
                   <Text style={styles.detailName}>Read recipe</Text>
@@ -6722,6 +6750,8 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(48,27,7,0.68)",
   },
   recipeCategoryImage: { width: 76, height: 76 },
+  recipeUnknownTool: { alignItems: "center", justifyContent: "center" },
+  recipeQuestionMark: { color: "#E7C77A", fontFamily: "Oldenburg", fontSize: 64, lineHeight: 76, textAlign: "center" },
   recipeCategoryName: { color: "#F5E6C8", fontFamily: "Oldenburg", fontSize: 12, textAlign: "center" },
   recipeCategoryCount: { color: "rgba(196,148,58,0.78)", fontSize: 9, fontVariant: ["tabular-nums"] },
   recipeRow: {

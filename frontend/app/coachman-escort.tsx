@@ -1,3 +1,6 @@
+import { MonsterInfoModal } from "@/src/components/bestiary";
+import type { ForestMonsterId as BestiaryMonsterId } from "@/src/game/monster-definitions";
+import { useMonsterKnowledge } from "@/src/game/use-monster-knowledge";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
 import { Animated, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
@@ -21,6 +24,7 @@ import { PLAYER_AVATAR_KEY, normalizePlayerAvatarId, type PlayerAvatarId } from 
 import { COACHMAN_DIALOG_SCALE, DIALOG_CHARACTER_ASSETS, PLAYER_DIALOG_SCALE, getDialogExpressionForStamina, getPlayerDialogAspectRatio, getPlayerDialogCharacter, getPlayerDialogScale } from "@/src/assets/dialog-character-assets";
 import SceneBackground from "@/src/components/SceneBackground";
 import { addKarmaPoints } from "@/src/game/progression";
+import { grantMonsterGrowthPoints, MONSTER_GROWTH_POINTS } from "@/src/game/monster-growth";
 import RunEndingOverlay from "@/src/components/RunEndingOverlay";
 import type { NextRunBonuses } from "@/src/game/next-run";
 import { beginChosenNextRun } from "@/src/game/death-angel-system";
@@ -92,6 +96,7 @@ export default function CoachmanEscortScreen() {
     setManagedTimeout: setTimeout,
   } = useManagedTimers();
   const router = useRouter();
+  const [infoMonster, setInfoMonster] = useState<BestiaryMonsterId>();
   const params = useLocalSearchParams<{ mode?: string }>();
   const isWalking = params.mode === "walk";
   const wolfKarmaGrantedRef = useRef(false);
@@ -107,6 +112,7 @@ export default function CoachmanEscortScreen() {
   const [stats, setStats] = useState<PlayerStats>(DEFAULT_PLAYER_STATS);
   const [combatBag, setCombatBag] = useState<PlayerBagData>(DEFAULT_BAG);
   const [life, setLife] = useState(DEFAULT_PLAYER_STATS.maximumLife);
+  const wolfKnown = useMonsterKnowledge(phase === "combat" || phase === "victory" ? "wild_wolf" : undefined);
   const [wolfLife, setWolfLife] = useState(WOLF_MAX_LIFE);
   const [turn, setTurn] = useState(0);
   const [awaitingArmor, setAwaitingArmor] = useState(false);
@@ -356,8 +362,11 @@ export default function CoachmanEscortScreen() {
     if (!wolfKarmaGrantedRef.current) {
       wolfKarmaGrantedRef.current = true;
       await addKarmaPoints(3);
+      const growth = await grantMonsterGrowthPoints("wild_wolf");
+      setStats(growth.stats);
+      setHeaderRefreshKey((value) => value + 1);
     }
-    setCombatMessage(`${finalAttackMessage} I defeat the Wild Wolf.`);
+    setCombatMessage(`${finalAttackMessage} I defeat the Wild Wolf. +${MONSTER_GROWTH_POINTS.wild_wolf} Growth Points.`);
     playSoundEffect("victory", { maxDurationMs: 8000 });
     setPhase("victory");
     Animated.timing(wolfOpacity, { toValue: 0, duration: 1000, useNativeDriver: true }).start(async () => {
@@ -432,13 +441,13 @@ export default function CoachmanEscortScreen() {
       >
         <View style={[styles.monsterArea, { height: monsterAreaHeight, justifyContent: "flex-start" }]}>
           <Reanimated.View style={[styles.wolfAttackWrapper, { height: wolfHeight }, wolfAttackStyle]}>
-            <Animated.Image source={WOLF} style={[styles.wolf, { opacity: wolfOpacity }]} resizeMode="contain" />
+            <Animated.Image source={WOLF} style={[styles.wolf, { opacity: wolfOpacity }]} resizeMode="contain" /><TouchableOpacity accessibilityRole="button" accessibilityLabel="View monster information" disabled={!wolfKnown} onPress={() => setInfoMonster("wild_wolf")} style={StyleSheet.absoluteFill} />
           </Reanimated.View>
           <Animated.Image source={SLASH} style={[styles.slashEffect, { height: wolfHeight, opacity: slashOpacity }]} resizeMode="contain" />
           <Animated.Image source={CRITICAL} style={[styles.slashEffect, { height: wolfHeight, opacity: criticalOpacity }]} resizeMode="contain" />
           <Animated.Image source={PUNCH} style={[styles.slashEffect, { height: wolfHeight, opacity: punchOpacity }]} resizeMode="contain" />
           {phase === "victory" ? <Animated.Image source={CARCASS} style={[styles.carcass, { opacity: carcassOpacity, transform: carcassAnim.getTranslateTransform() }]} resizeMode="contain" /> : null}
-          <View style={styles.lifeRow}><Text style={styles.monsterName}>Wild Wolf:</Text><View style={styles.lifeTrack}><View style={[styles.lifeFill, { width: `${wolfLife / WOLF_MAX_LIFE * 100}%` }]} /></View><Text style={styles.lifeText}>{wolfLife}/{WOLF_MAX_LIFE}</Text></View>
+          <MonsterInfoModal id={infoMonster} onClose={() => setInfoMonster(undefined)} /><View style={styles.lifeRow}><Text style={styles.monsterName}>Wild Wolf:</Text><View style={styles.lifeTrack}><View style={[styles.lifeFill, { width: `${(wolfKnown ? wolfLife / WOLF_MAX_LIFE * 100 : 0)}%` }]} /></View><Text style={styles.lifeText}>{wolfKnown ? `${wolfLife}/${WOLF_MAX_LIFE}` : "??/??"}</Text></View>
         </View>
         <View style={styles.combatMessageCard} onLayout={(event) => {
           const measuredHeight = event.nativeEvent.layout.height;

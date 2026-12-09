@@ -1,8 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { addIncomeCopper } from "@/src/game/currency-system";
+import { normalizePlayerStats, PLAYER_STATS_KEY } from "@/src/game/player-stats";
 import {
   DEFAULT_BAG,
+  ITEM_CATALOG,
   PLAYER_BAG_KEY,
   normalizePlayerBagData,
   planAddToBag,
@@ -12,7 +14,7 @@ import { GARDEN_INVENTORY_KEY, normalizeGardenInventory } from "@/src/game/taver
 
 export const TAVERN_QUEST_STATE_KEY = "@game:tavern_quests";
 
-export type TavernQuestId = "clean_guest_area" | "build_second_plot" | "serve_food" | "serve_water" | "serve_guests" | "standard_ale_ingredients" | "rupert_coal";
+export type TavernQuestId = "reach_level_25" | "reach_level_10" | "reach_level_5" | "clean_guest_area" | "build_second_plot" | "serve_food" | "serve_water" | "serve_guests" | "standard_ale_ingredients" | "rupert_coal";
 export type BrewQuestItemId = "dried_hop_cones" | "malted_barley" | "brewers_yeast";
 
 export type TavernQuestState = {
@@ -31,6 +33,9 @@ export const DEFAULT_TAVERN_QUEST_STATE: TavernQuestState = {
   version: 1,
   coalQuestUnlocked: false,
   claimed: {
+    reach_level_25: false,
+    reach_level_10: false,
+    reach_level_5: false,
     rupert_coal: false,
     clean_guest_area: false,
     build_second_plot: false,
@@ -57,6 +62,9 @@ function normalizeState(raw: unknown): TavernQuestState {
     version: 1,
     coalQuestUnlocked: value.coalQuestUnlocked === true,
     claimed: {
+      reach_level_25: claimed.reach_level_25 === true,
+      reach_level_10: claimed.reach_level_10 === true,
+      reach_level_5: claimed.reach_level_5 === true,
       rupert_coal: claimed.rupert_coal === true,
       clean_guest_area: claimed.clean_guest_area === true,
       build_second_plot: claimed.build_second_plot === true,
@@ -85,6 +93,11 @@ export async function loadTavernQuestState(): Promise<TavernQuestState> {
   } catch {
     return normalizeState(null);
   }
+}
+
+export async function loadLevelQuestProgress(): Promise<number> {
+  const raw = await AsyncStorage.getItem(PLAYER_STATS_KEY);
+  return normalizePlayerStats(raw ? JSON.parse(raw) : null).level;
 }
 
 export function unlockRupertCoalQuest(): Promise<TavernQuestState> {
@@ -137,7 +150,7 @@ export function recordTavernService(kind: "food" | "water"): Promise<TavernQuest
 }
 
 export type ClaimTavernQuestResult =
-  | { ok: true; state: TavernQuestState; reward: "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; playerBag?: ReturnType<typeof normalizePlayerBagData> }
+  | { ok: true; state: TavernQuestState; reward: "outfit_leather" | "recipe" | "potato_soup" | "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; playerBag?: ReturnType<typeof normalizePlayerBagData> }
   | { ok: false; reason: "bag_full" | "not_ready"; state: TavernQuestState };
 
 export function claimTavernQuest(id: TavernQuestId): Promise<ClaimTavernQuestResult> {
@@ -158,6 +171,30 @@ export function markAleIngredientsDialogueSeen(): Promise<TavernQuestState> {
 async function claimTavernQuestNow(id: TavernQuestId): Promise<ClaimTavernQuestResult> {
   const state = await loadTavernQuestState();
   if (state.claimed[id]) return { ok: false, reason: "not_ready", state };
+
+  if (id === "reach_level_5" || id === "reach_level_10" || id === "reach_level_25") {
+    const isLevel10 = id === "reach_level_10";
+    const isLevel25 = id === "reach_level_25";
+    if (isLevel25 && !state.claimed.reach_level_10) return { ok: false, reason: "not_ready", state };
+    if (isLevel10 && !state.claimed.reach_level_5) return { ok: false, reason: "not_ready", state };
+    if (await loadLevelQuestProgress() < (isLevel25 ? 25 : isLevel10 ? 10 : 5)) return { ok: false, reason: "not_ready", state };
+    const rawBag = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+    const bag = normalizePlayerBagData(rawBag ? JSON.parse(rawBag) : DEFAULT_BAG);
+    const itemId = isLevel25 ? "leather" : isLevel10 ? "recipe" : "soup_potato";
+    const item = ITEM_CATALOG[itemId];
+    const reward: BagItem = { id: itemId, itemType: itemId, name: item.name, quantity: isLevel25 ? 9 : 2,
+      attributes: [...item.attributes], ...(item.mealTags ? { mealTags: [...item.mealTags] } : {}) };
+    const plan = planAddToBag(reward, bag);
+    if (!plan.canTransfer || plan.remainderQty > 0) return { ok: false, reason: "bag_full", state };
+    const nextBag = { ...bag, slots: plan.updatedSlots };
+    const next = { ...state, claimed: { ...state.claimed, [id]: true } };
+    await AsyncStorage.multiSet([
+      [PLAYER_BAG_KEY, JSON.stringify(nextBag)],
+      [TAVERN_QUEST_STATE_KEY, JSON.stringify(next)],
+    ]);
+    listeners.forEach((listener) => listener(next));
+    return { ok: true, state: next, reward: isLevel25 ? "outfit_leather" : isLevel10 ? "recipe" : "potato_soup", playerBag: nextBag };
+  }
 
   if (id === "rupert_coal") {
     if (!state.coalQuestUnlocked) return { ok: false, reason: "not_ready", state };

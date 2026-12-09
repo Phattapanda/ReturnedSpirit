@@ -7,10 +7,10 @@ export const AVATAR2_DIALOG_SCALE = 1;
 export const AVATAR2_DIALOG_LOW_STAMINA_SCALE = 1;
 export const AVATAR3_DIALOG_SCALE = 1;
 export const INTRO_PLAYER_DIALOG_SCALE = 1;
-export const RUPERT_DIALOG_SCALE = 1;
-export const MERCHANT_DIALOG_SCALE = 1;
-export const OLD_FARMER_DIALOG_SCALE = 1;
-export const COACHMAN_DIALOG_SCALE = 1;
+export const RUPERT_DIALOG_SCALE = 0.98;
+export const MERCHANT_DIALOG_SCALE = 0.95;
+export const OLD_FARMER_DIALOG_SCALE = 0.76;
+export const COACHMAN_DIALOG_SCALE = 0.9;
 
 // Avatar 1's expression images use differently sized source canvases. Keep
 // every expression in the same frame as the Kitchen's sad portrait so wider

@@ -606,8 +606,8 @@ export function getMerchantExchangeOffer(mealValueCopper: number): GuestExchange
   if (value >= 23 && value <= 29) return exchangeOffer("paint", "Paint", 1, 100);
   if (value >= 30 && value <= 36) return exchangeOffer("potion_healing_low_grade", "Low Grade Healing Potion", 1, 100);
   if (value >= 37 && value <= 44) return exchangeOffer("potion_stamina_low_grade", "Low Grade Stamina Potion", 1, 100);
-  if (value >= 45 && value <= 50) return exchangeOffer("ingot_iron", "Iron Ingot", 1, 100);
-  if (value >= 51 && value <= 57) return exchangeOffer("ingot_copper", "Copper Ingot", 1, 100);
+  if (value >= 45 && value <= 50) return exchangeOffer("ingot_copper", "Copper Ingot", 1, 100);
+  if (value >= 51 && value <= 57) return exchangeOffer("ingot_iron", "Iron Ingot", 1, 100);
   if (value >= 58 && value <= 64) return exchangeOffer("shard_mana", "Mana Shard", 2, 100);
   if (value >= 65 && value <= 71) return exchangeOffer("stone_mana", "Mana Stone", 1, 100);
   return null;

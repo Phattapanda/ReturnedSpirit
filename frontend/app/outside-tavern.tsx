@@ -71,7 +71,7 @@ const STOCK_IMAGES: Partial<Record<MerchantStockId, ReturnType<typeof require>>>
 
 type OutsideView = "menu" | "coachman" | "merchant" | "merchant_sell" | "walk" | "receptionist";
 const COACHMAN_DESTINATIONS = [
-  { name: "Next City", price: 15 }, { name: "Forest Entrance", price: 25 }, { name: "Coal Mine", price: 45 },
+  { name: "Next City", price: 15 }, { name: "Forest Entrance", price: 25 }, { name: "Coal Mine", price: 0 },
 ] as const;
 const WALK_DESTINATIONS = ["Next City", "Forest Entrance"] as const;
 
@@ -455,6 +455,7 @@ export default function OutsideTavernScreen() {
         {coachmanAvailable && optionButton("Talk to Coachman", COACHMAN, () => { void chooseCoachmanView(); })}
         {merchantAvailable && optionButton("Talk to Merchant", MERCHANT, () => { void openMerchant(); })}
         {workshopComplete && optionButton("Enter the Workshop", null, () => router.push("/workshop"))}
+        {optionButton("Enter the Mine", null, () => router.push("/mine"))}
         {optionButton("Travel on foot", null, () => chooseView("walk"))}
       </View>}
       {view === "receptionist" && <View style={styles.panel}>
@@ -470,15 +471,14 @@ export default function OutsideTavernScreen() {
           const tutorialDestination = escortTutorialActive && destination.name === "Next City";
           const disabledForTutorial = escortTutorialActive && !tutorialDestination;
           const forestLocked = destination.name === "Forest Entrance" && !forestEntranceUnlocked;
-          const permanentlyLocked = destination.name === "Coal Mine";
           const onPress = tutorialDestination
             ? () => { void beginEscortTutorial(); }
             : destination.name === "Next City"
               ? () => { void travelToCity("coachman"); }
               : destination.name === "Forest Entrance"
                 ? () => requestForestEntranceTravel("coachman")
-                : showTravelLocked;
-          return <TouchableOpacity key={destination.name} style={[styles.destinationButton, (disabledForTutorial || forestLocked || permanentlyLocked) && styles.disabled]} disabled={departing || disabledForTutorial} onPress={onPress} activeOpacity={0.8}><Text style={styles.destinationName}>{destination.name}</Text><View style={styles.costRow}>{tutorialDestination ? <Text style={styles.costText}>Free</Text> : <CurrencyPrice totalCopper={destination.price} textStyle={styles.costText} />}</View></TouchableOpacity>;
+                : () => router.push("/mine");
+          return <TouchableOpacity key={destination.name} style={[styles.destinationButton, (disabledForTutorial || forestLocked) && styles.disabled]} disabled={departing || disabledForTutorial} onPress={onPress} activeOpacity={0.8}><Text style={styles.destinationName}>{destination.name}</Text><View style={styles.costRow}>{tutorialDestination || destination.name === "Coal Mine" ? <Text style={styles.costText}>Free</Text> : <CurrencyPrice totalCopper={destination.price} textStyle={styles.costText} />}</View></TouchableOpacity>;
         })}
         <TouchableOpacity style={styles.backButton} onPress={() => chooseView("menu")}><Text style={styles.backText}>Go Back</Text></TouchableOpacity>
       </View>}

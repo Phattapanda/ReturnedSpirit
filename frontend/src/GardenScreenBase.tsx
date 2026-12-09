@@ -1,3 +1,4 @@
+import { notifyTavernQuestPrerequisitesChanged } from "@/src/game/tavern-quest-system";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useWaterStorage } from "@/src/hooks/use-water-storage";
 import WaterLocationHeading from "@/src/components/water-location-heading";
@@ -338,7 +339,6 @@ export default function GardenScreen() {
   const [staminaCurrent, setStaminaCurrent] = useState(40);
   const [staminaDisplay, setStaminaDisplay] = useState(40);
   const staminaCurrentRef = useRef(40);
-  const [barWidth, setBarWidth] = useState(0);
   const [lifeCurrent, setLifeCurrent] = useState(15);
   // Daily stamina-spend tracker (reset to 0 each new day after sleep)
   const [staminaSpentToday, setStaminaSpentToday] = useState(0);
@@ -1842,6 +1842,7 @@ setExploreUnlocked(exploreAvailable);
     staminaMaxSV.value = newStats.maximumStamina;
     if (newCurrentLife !== null) setLifeCurrent(newCurrentLife);
     await AsyncStorage.setItem(PLAYER_STATS_KEY, JSON.stringify(newStats));
+    await notifyTavernQuestPrerequisitesChanged();
     if (newCurrentLife !== null) {
       await AsyncStorage.setItem(GSK.LIFE, String(newCurrentLife));
     }
@@ -2139,7 +2140,6 @@ setExploreUnlocked(exploreAvailable);
                   onLayout={(e) => {
                     const w = e.nativeEvent.layout.width;
                     barWidthSV.value = w;
-                    setBarWidth(w);
                   }}
                 >
                   <Animated.View style={[styles.statBarFill, styles.staminaFill, staminaFillStyle]}>
@@ -2157,7 +2157,7 @@ setExploreUnlocked(exploreAvailable);
             <View style={styles.statBarOuter}>
               <Ionicons name="heart" size={13} color="#CC2200" />
               <View style={styles.statBarTrack}>
-                <View style={[styles.statBarFill, styles.lifeFill, { width: (lifeCurrent / playerStats.maximumLife) * (barWidth || 0) }]} />
+                <View style={[styles.statBarFill, styles.lifeFill, { width: `${Math.max(0, Math.min(1, lifeCurrent / Math.max(1, playerStats.maximumLife))) * 100}%` }]} />
               </View>
               <Text style={styles.statBarText}>{lifeCurrent}/{playerStats.maximumLife}</Text>
             </View>
@@ -2697,6 +2697,8 @@ return (
               { icon: "save-outline" as const, label: "Save", action: handleManualSave },
               { icon: "home-outline" as const, label: "Main Menu", action: handleMainMenu },
               { icon: "mail-outline" as const, label: "Support", action: () => { setShowMenu(false); router.push("/support"); } },
+              { icon: "library-outline" as const, label: "Glossary", action: () => { setShowMenu(false); router.push("/glossary"); } },
+              { icon: "library-outline" as const, label: "Bestiary", action: () => { setShowMenu(false); router.push("/bestiary"); } },
               { icon: "settings-outline" as const, label: "Settings", action: () => { setShowMenu(false); router.push("/settings"); } },
             ].map((item) => (
               <TouchableOpacity key={item.label} style={styles.menuRow} onPress={item.action} activeOpacity={0.7}>

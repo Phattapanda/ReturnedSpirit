@@ -1,0 +1,18 @@
+{
+  "tool": "Built-in image_gen",
+  "reference": "frontend/assets/images/fossil.png",
+  "prompts": [
+    {
+      "name": "stone_fire",
+      "prompt": "Use the attached fossil icon as the STYLE AND SHAPE REFERENCE. Create a fantasy RPG inventory icon: ONE broad flattened irregular stone slab, slightly rounded chipped perimeter, thick visible side edge, viewed in three-quarter perspective just like the fossil. Same hand-painted textured material and clear outlined silhouette. However replace the ammonite completely with ONE large simple elemental emblem sculpted as a shallow raised stone relief at the center, occupying 55% of the face. The ENTIRE stone is colored, with tonal variations of that color; solid matte stone, NOT a gray rock with colored mineral veins, NOT ore, NO crystals, NO glowing cracks, NO metal, NO jewelry settings. The relief is made of the same stone in a lighter shade, weathered and integrated into the face like the fossil. Square canvas, one centered item with generous transparent padding, complete silhouette, transparent background. No text, border, ground, or particles. Warm terracotta RED stone with orange-red shading and a pale warm orange FLAME symbol, a simple unmistakable flame with three curling tips."
+    },
+    {
+      "name": "stone_lightning",
+      "prompt": "Use the attached fossil icon as the STYLE AND SHAPE REFERENCE. Create a fantasy RPG inventory icon: ONE broad flattened irregular stone slab, slightly rounded chipped perimeter, thick visible side edge, viewed in three-quarter perspective just like the fossil. Same hand-painted textured material and clear outlined silhouette. However replace the ammonite completely with ONE large simple elemental emblem sculpted as a shallow raised stone relief at the center, occupying 55% of the face. The ENTIRE stone is colored, with tonal variations of that color; solid matte stone, NOT a gray rock with colored mineral veins, NOT ore, NO crystals, NO glowing cracks, NO metal, NO jewelry settings. The relief is made of the same stone in a lighter shade, weathered and integrated into the face like the fossil. Square canvas, one centered item with generous transparent padding, complete silhouette, transparent background. No text, border, ground, or particles. Golden ochre YELLOW stone with amber shading and a pale cream-yellow LIGHTNING BOLT symbol, a single broad angular zigzag bolt."
+    },
+    {
+      "name": "stone_water",
+      "prompt": "Use the attached fossil icon as the STYLE AND SHAPE REFERENCE. Create a fantasy RPG inventory icon: ONE broad flattened irregular stone slab, slightly rounded chipped perimeter, thick visible side edge, viewed in three-quarter perspective just like the fossil. Same hand-painted textured material and clear outlined silhouette. However replace the ammonite completely with ONE large simple elemental emblem sculpted as a shallow raised stone relief at the center, occupying 55% of the face. The ENTIRE stone is colored, with tonal variations of that color; solid matte stone, NOT a gray rock with colored mineral veins, NOT ore, NO crystals, NO glowing cracks, NO metal, NO jewelry settings. The relief is made of the same stone in a lighter shade, weathered and integrated into the face like the fossil. Square canvas, one centered item with generous transparent padding, complete silhouette, transparent background. No text, border, ground, or particles. Rich ocean BLUE stone with teal-blue shading and a pale aqua WATER DROP symbol, a single broad teardrop with a small carved wave inside."
+    }
+  ]
+}

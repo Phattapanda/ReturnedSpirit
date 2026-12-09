@@ -1,0 +1,17 @@
+{
+  "tool": "Built-in image_gen",
+  "prompts": [
+    {
+      "name": "stone_lightning",
+      "prompt": "Redesign the attached game item icon as a SMALL HANDHELD ELEMENTAL STONE. Remove the emblem entirely. A compact palm-sized, rounded irregular pebble with natural rough facets, chunky and easily held in one hand (do NOT depict any hand). NOT a broad flat slab. Stone occupies only the central 55-60% of the square canvas, leaving ample room for elemental effects visible ALL AROUND its silhouette: above, below, left and right. Effects plus stone occupy 85% of canvas, fully inside frame. Keep painterly fantasy RPG inventory illustration style, textured colored rock and crisp silhouette. No symbols, runes, carving, lettering, medallion or crystal ore. Genuine transparent background behind stone and effects, no scenery or ground. A compact golden-yellow natural stone, without markings, surrounded on ALL SIDES by several small vivid electric sparks and short branching blue-white/yellow electrical arcs. Visible air gaps between a few sparks and the stone, delicate effects easy to recognize. Natural rounded asymmetrical nugget."
+    },
+    {
+      "name": "stone_water",
+      "prompt": "Redesign the attached game item icon as a SMALL HANDHELD ELEMENTAL STONE. Remove the emblem entirely. A compact palm-sized, rounded irregular pebble with natural rough facets, chunky and easily held in one hand (do NOT depict any hand). NOT a broad flat slab. Stone occupies only the central 55-60% of the square canvas, leaving ample room for elemental effects visible ALL AROUND its silhouette: above, below, left and right. Effects plus stone occupy 85% of canvas, fully inside frame. Keep painterly fantasy RPG inventory illustration style, textured colored rock and crisp silhouette. No symbols, runes, carving, lettering, medallion or crystal ore. Genuine transparent background behind stone and effects, no scenery or ground. A compact ocean-blue natural stone without markings, visibly soaked and shiny with wet specular highlights. Surround it on ALL SIDES with clear aqua water beads and tiny splashes, with dangling and falling drops below, droplets above and to left and right. A thin curving trickle hugging part of the silhouette, no giant water ring. Natural rounded asymmetrical pebble."
+    },
+    {
+      "name": "stone_fire",
+      "prompt": "Redesign the attached game item icon as a SMALL HANDHELD ELEMENTAL STONE. Remove the emblem entirely. A compact palm-sized, rounded irregular pebble with natural rough facets, chunky and easily held in one hand (do NOT depict any hand). NOT a broad flat slab. Stone occupies only the central 55-60% of the square canvas, leaving ample room for elemental effects visible ALL AROUND its silhouette: above, below, left and right. Effects plus stone occupy 85% of canvas, fully inside frame. Keep painterly fantasy RPG inventory illustration style, textured colored rock and crisp silhouette. No symbols, runes, carving, lettering, medallion or crystal ore. Genuine transparent background behind stone and effects, no scenery or ground. A compact glowing lava-red volcanic stone without markings, rounded irregular lump, hot orange-red body with thin darker cooling crust and yellow-orange molten fissures. Surround it on ALL SIDES with a soft warm fiery glow and a few small licking wisps of flame and drifting glowing embers, including below and both sides. Lava material rather than faceted crystal. Keep stone clearly visible."
+    }
+  ]
+}

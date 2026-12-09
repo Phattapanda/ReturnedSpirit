@@ -12,6 +12,9 @@ import { HapticsProvider } from "@/src/feedback/haptics-provider";
 import { PlaytimeTracker } from "@/src/game/playtime-tracker";
 import GameplayBackGuard from "@/src/components/gameplay-back-guard";
 import FavorChangeOverlay from "@/src/components/favor-change-overlay";
+import { installGlossaryDiscoveryTracking } from "@/src/game/item-glossary";
+
+installGlossaryDiscoveryTracking();
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();

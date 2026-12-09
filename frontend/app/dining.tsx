@@ -1908,6 +1908,8 @@ const locationAction = guestDormitoryBlocked
               { icon: "save-outline" as const, label: "Save", action: handleManualSave },
               { icon: "home-outline" as const, label: "Main Menu", action: handleMainMenu },
               { icon: "mail-outline" as const, label: "Support", action: () => { setShowMenu(false); router.push("/support"); } },
+              { icon: "library-outline" as const, label: "Glossary", action: () => { setShowMenu(false); router.push("/glossary"); } },
+              { icon: "library-outline" as const, label: "Bestiary", action: () => { setShowMenu(false); router.push("/bestiary"); } },
               { icon: "settings-outline" as const, label: "Settings", action: () => { setShowMenu(false); router.push("/settings"); } },
             ].map((item) => (
               <TouchableOpacity

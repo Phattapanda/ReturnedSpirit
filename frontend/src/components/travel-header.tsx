@@ -231,6 +231,8 @@ export default function TravelHeader({ locationName, showPortraitRow = false, on
               { icon: "play" as const, label: "Resume", action: () => setMenuOpen(false) },
               { icon: "book-outline" as const, label: "Logbook", action: () => { setMenuOpen(false); router.push("/logbook"); } },
               { icon: "mail-outline" as const, label: "Support", action: () => { setMenuOpen(false); router.push("/support"); } },
+              { icon: "library-outline" as const, label: "Glossary", action: () => { setMenuOpen(false); router.push("/glossary"); } },
+              { icon: "library-outline" as const, label: "Bestiary", action: () => { setMenuOpen(false); router.push("/bestiary"); } },
               { icon: "settings-outline" as const, label: "Settings", action: () => { setMenuOpen(false); router.push("/settings"); } },
             ].map((item) => (
               <TouchableOpacity key={item.label} style={styles.menuRow} onPress={item.action} activeOpacity={0.8}>

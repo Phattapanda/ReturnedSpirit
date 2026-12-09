@@ -266,7 +266,7 @@ export default function DormitoryScreen() {
     width: Math.min(1, staminaSV.value / staminaMaxSV.value) * barWidthSV.value,
   }));
   const lifeFillStyle = useAnimatedStyle(() => ({
-    width: (lifeSV.value / lifeMaxSV.value) * barWidthSV.value,
+    width: `${Math.max(0, Math.min(1, lifeSV.value / Math.max(1, lifeMaxSV.value))) * 100}%` as `${number}%`,
   }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fadeOpacity.value }));
 
@@ -1236,6 +1236,8 @@ export default function DormitoryScreen() {
               { icon: "save-outline" as const,   label: "Save",      action: handleManualSave },
               { icon: "home-outline" as const,   label: "Main Menu", action: handleMainMenu },
               { icon: "mail-outline" as const, label: "Support", action: () => { setShowMenu(false); router.push("/support"); } },
+              { icon: "library-outline" as const, label: "Glossary", action: () => { setShowMenu(false); router.push("/glossary"); } },
+              { icon: "library-outline" as const, label: "Bestiary", action: () => { setShowMenu(false); router.push("/bestiary"); } },
               { icon: "settings-outline" as const, label: "Settings", action: () => { setShowMenu(false); router.push("/settings"); } },
             ].map((item) => (
               <TouchableOpacity
