@@ -53,6 +53,12 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
+# Lightweight health check for the deployment platform's liveness/readiness probe.
+# Must stay at the root path (not under /api) and independent of DB/startup work.
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
+
 # Include the router in the main app
 app.include_router(api_router)
 app.include_router(support_router)

@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.deutschgame.b8t357"
+      "bundleIdentifier": "com.emergent.deutschgame.b8t357",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Attach a screenshot to your support request"
+      }
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
