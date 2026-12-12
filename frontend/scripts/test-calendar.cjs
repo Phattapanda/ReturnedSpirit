@@ -40,7 +40,10 @@ function load(file) {
   assert.deepEqual(cal.calendarDay(data,0).guests.map(g=>g.id),['merchant']);
   assert.equal(cal.calendarDay(data,1).questDeadline,true,'Last day before contract expiry');
   assert.equal(cal.calendarDay(data,2).questDeadline,false);
-  assert.equal(cal.calendarDay(data,99).day,10,'Only two days ahead');
+  assert.equal(cal.calendarDay(data,7).day,15,'Eight days including today');
+  assert.equal(cal.calendarDay(data,7).weekday,'MONDAY','Monday through next Monday');
+  assert.equal(cal.calendarDay(data,8).day,15,'Cannot navigate beyond the eighth day');
+  assert.equal(cal.calendarDay(data,99).day,15,'Maximum seven days ahead');
   assert.equal(cal.calendarDay(data,-3).day,8,'No past navigation');
   const sunday={...data,elapsed:13,weekday:6};
   assert.equal(cal.calendarDay(sunday,1).weekday,'MONDAY');
@@ -53,5 +56,5 @@ function load(file) {
   const loaded=await cal.loadCalendarData();
   cal.calendarDay(loaded,2);
   assert.equal(JSON.stringify([...storage]),before,'Calendar must not advance days, roll trades, deliver rewards or expire quests');
-  console.log('Calendar passed: day count, weekdays, two-day horizon, known visitors, deadlines and read-only loading.');
+  console.log('Calendar passed: day count, weekdays, eight-day window, known visitors, deadlines and read-only loading.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

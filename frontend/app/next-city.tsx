@@ -1,3 +1,5 @@
+import SmithyQuestPanel from "@/src/components/smithy-quest";
+import { markSmithyGuildVisited } from "@/src/game/smithy-quest";
 import PlayerBag from "@/src/components/PlayerBag";
 import { useIncomeBonus } from "@/src/hooks/use-income-bonus";
 import { incomeCopper } from "@/src/game/currency-system";
@@ -384,6 +386,7 @@ export default function NextCityScreen() {
     setMessage(null);
     setThought(null);
     setView(next);
+    if (next === "guild") void markSmithyGuildVisited();
     if (next === "processing") setSelectedCarcassKeys([]);
     if (next === "guild" && escortPhase === "city_exploration" && !guildIntroductionSeen) {
       setGuildDialogIndex(0);
@@ -861,7 +864,7 @@ if (view === "sell") return <><Text style={styles.sectionTitle}>Sell Goods</Text
       })}
     </>;
     if (view === "artisan") return <><Text style={styles.sectionTitle}>The Artisan District</Text>{nav("Blacksmith", "Buy and repair tools and equipment", "blacksmith")}{nav("Tannery", "Process monster pelts into Leather", "tannery")}{city?.tailorUnlocked ? nav("Tailor Shop", "Increase your bag stack size", "tailor") : null}{nav("Carpenter", "Furniture and construction services", "carpenter")}{nav("Craftsmen's Quarter", "Utility recipes and materials — currently closed", undefined, true)}</>;
-    if (view === "blacksmith") return <><Text style={styles.sectionTitle}>Blacksmith</Text>{nav("Buy", "Tools, weapons and armor", "blacksmith_buy")}{nav("Ore Processing", "Refine three pieces of Ore into one Ingot", "smelting")}{nav("Tool Upgrades", "Improve cooking and butchering tools", "tool_upgrades")}{nav("Repair", <View style={styles.navPriceSubtitle}><Text style={styles.navSubtitle}>Restore tools and equipment for</Text><CurrencyPrice totalCopper={20} textStyle={styles.navSubtitle} /></View>, "repair")}</>;
+    if (view === "blacksmith") return <><SmithyQuestPanel onUpdated={() => { void refresh(); }} playerName={playerName} portrait={playerDialogPortrait} characterScale={playerDialogScale} characterAspectRatio={getPlayerDialogAspectRatio(playerAvatarId)} /><Text style={styles.sectionTitle}>Blacksmith</Text>{nav("Buy", "Tools, weapons and armor", "blacksmith_buy")}{nav("Ore Processing", "Refine three pieces of Ore into one Ingot", "smelting")}{nav("Tool Upgrades", "Improve cooking and butchering tools", "tool_upgrades")}{nav("Repair", <View style={styles.navPriceSubtitle}><Text style={styles.navSubtitle}>Restore tools and equipment for</Text><CurrencyPrice totalCopper={20} textStyle={styles.navSubtitle} /></View>, "repair")}</>;
     if (view === "blacksmith_buy") return <><Text style={styles.sectionTitle}>Blacksmith · Buy</Text>{wallet}{BLACKSMITH.map(buyRow)}</>;
     if (view === "smelting") return <><Text style={styles.sectionTitle}>Blacksmith · Ore Processing</Text><Text style={styles.note}>The Ore must be carried in your bag.</Text>{wallet}{BLACKSMITH_SMELTING_RECIPES.map(blacksmithRecipeRow)}</>;
     if (view === "tool_upgrades") return <><Text style={styles.sectionTitle}>Blacksmith · Tool Upgrades</Text><Text style={styles.note}>The tool and all required Ingots must be carried in your bag. Upgraded tools are returned at full Durability.</Text>{wallet}{BLACKSMITH_TOOL_UPGRADE_RECIPES.map(blacksmithRecipeRow)}</>;

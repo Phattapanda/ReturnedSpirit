@@ -1,3 +1,4 @@
+import { loadSmithyQuest, smithyOreCounts } from "@/src/game/smithy-quest";
 import { useIncomeBonus } from "@/src/hooks/use-income-bonus";
 import { incomeCopper } from "@/src/game/currency-system";
 import { GARDEN_STORAGE_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
@@ -45,6 +46,11 @@ async function loadQuestBookEntries(): Promise<QuestBookEntry[]> {
   let bag = { ...DEFAULT_BAG, slots: [...DEFAULT_BAG.slots] };
   try { if (rawBag) bag = normalizePlayerBagData(JSON.parse(rawBag)); } catch { /* use an empty normalized bag */ }
   const entries: QuestBookEntry[] = [];
+  const smithy = await loadSmithyQuest();
+  if (["active", "completed", "expired"].includes(smithy.status)) {
+    const counts = smithyOreCounts(bag);
+    entries.push({ id: "smithy-ores", source: "Smith", title: "Materials for the Smith", detail: "Bring 6 Copper Ore and 4 Iron Ore to the Smithy. Iron Ore can be found from floor 4. Reward: 3× Magical Paint and 1× Mining Permit.", tab: smithy.status === "completed" ? "complete" : "open", ready: smithy.status === "active" && counts.copper >= 6 && counts.iron >= 4, progress: smithy.status === "expired" ? "Deadline expired" : smithy.status === "completed" ? undefined : (Math.max(0, (smithy.dueDay ?? elapsedDays) - elapsedDays)) + " days remaining", requirements: smithy.status === "active" ? [{ label: "Copper Ore", owned: counts.copper, needed: 6 }, { label: "Iron Ore", owned: counts.iron, needed: 4 }] : undefined });
+  }
   if (guestRoom.constructionTracked && guestRoom.phase !== "locked") {
     const availability = await loadGuestRoomOrderAvailability();
     const building = guestRoom.phase === "building";

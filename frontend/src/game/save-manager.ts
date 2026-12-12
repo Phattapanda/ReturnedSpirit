@@ -1,3 +1,4 @@
+import { SMITHY_QUEST_KEY } from "@/src/game/smithy-quest";
 import { MINE_KEY } from "@/src/game/mine-system";
 import { WATER_STORAGE_KEY, DEFAULT_WATER_STORAGE } from "@/src/game/water-storage";
 /**
@@ -100,6 +101,7 @@ export const ALL_SNAPSHOT_KEYS: string[] = [
   MAILBOX_STATE_KEY,
   MINSTREL_STATE_KEY,
   CITY_STATE_KEY,
+  SMITHY_QUEST_KEY,
   SUPPORTER_BAG_KEY,
   SHARED_RESOURCES_KEY,
   WORKSHOP_STATE_KEY,

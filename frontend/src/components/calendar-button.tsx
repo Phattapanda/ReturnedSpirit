@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View, type StyleProp, type ViewStyle, type TextStyle, type ImageSourcePropType } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
-import { calendarDay, loadCalendarData, type CalendarData } from "@/src/game/calendar";
+import { CALENDAR_MAX_DAY_OFFSET, calendarDay, loadCalendarData, type CalendarData } from "@/src/game/calendar";
 
 const PORTRAITS: Record<string, ImageSourcePropType> = {
   old_farmer: require("../../assets/images/old_farmer.png"),
@@ -30,7 +30,7 @@ export default function CalendarButton({ label, style, textStyle }: { label: str
             <View style={styles.dayRow}>
               <TouchableOpacity accessibilityLabel="Previous day" disabled={offset === 0} style={[styles.arrow, offset === 0 && styles.disabled]} onPress={() => setOffset(value => Math.max(0, value - 1))}><Text style={styles.arrowText}>‹</Text></TouchableOpacity>
               <Text style={styles.weekday}>{day.weekday}</Text>
-              <TouchableOpacity accessibilityLabel="Next day" disabled={offset >= 2} style={[styles.arrow, offset >= 2 && styles.disabled]} onPress={() => setOffset(value => Math.min(2, value + 1))}><Text style={styles.arrowText}>›</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityLabel="Next day" disabled={offset >= CALENDAR_MAX_DAY_OFFSET} style={[styles.arrow, offset >= CALENDAR_MAX_DAY_OFFSET && styles.disabled]} onPress={() => setOffset(value => Math.min(CALENDAR_MAX_DAY_OFFSET, value + 1))}><Text style={styles.arrowText}>›</Text></TouchableOpacity>
             </View>
             <Text style={styles.small}><Text>Day</Text> {day.day}</Text>
             <View style={styles.guests}>{day.guests.map(guest => <View key={guest.id} style={styles.guest}>
