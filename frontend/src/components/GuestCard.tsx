@@ -1,3 +1,4 @@
+import { incomeCopper } from "@/src/game/currency-system";
 import type { ViewInstance } from "react-native";
 import { useWaterStorage } from "@/src/hooks/use-water-storage";
 import React, { useEffect, useRef, useState } from "react";
@@ -34,6 +35,7 @@ type GuestCardProps = {
   ) => boolean | void | Promise<boolean | void>;
   enabledService?: GuestServiceAction | readonly GuestServiceAction[] | null;
   sellPriceCopper?: number | null;
+  incomeBonusPercent?: number;
   selectedMealIsAlcoholic?: boolean;
   beverageName?: string;
   beverageId?: "water" | "standard_ale" | "honey_mead";
@@ -130,6 +132,7 @@ export function GuestCard({
   onService,
   enabledService = null,
   sellPriceCopper = null,
+  incomeBonusPercent = 0,
   selectedMealIsAlcoholic = false,
   beverageName = "Water",
   beverageId = "water",
@@ -141,12 +144,14 @@ export function GuestCard({
   const waterEmpty = beverageId === "water" && water.amount === 0;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const { profile, selected } = guest;
-  const displayedSellPrice = profile.id === "local_boozer" && selectedMealIsAlcoholic && sellPriceCopper !== null
+  const baseSellPrice = profile.id === "local_boozer" && selectedMealIsAlcoholic && sellPriceCopper !== null
     ? sellPriceCopper * 2
     : sellPriceCopper;
-  const displayedBeveragePrice = profile.id === "local_boozer" && beverageIsAlcoholic
+  const baseBeveragePrice = profile.id === "local_boozer" && beverageIsAlcoholic
     ? beveragePriceCopper * 2
     : beveragePriceCopper;
+  const displayedSellPrice = baseSellPrice === null ? null : incomeCopper(baseSellPrice, incomeBonusPercent);
+  const displayedBeveragePrice = incomeCopper(baseBeveragePrice, incomeBonusPercent);
   const portrait = GUEST_PORTRAITS[profile.portraitKey];
   const selectedMerchantOffer = profile.id === "merchant" && sellPriceCopper !== null
     ? getMerchantExchangeOffer(sellPriceCopper)
@@ -423,6 +428,7 @@ type DiningGuestAreaProps = {
   enabledService?: GuestServiceAction | null;
   enabledServicesForGuest?: (guest: GuestVisitView) => GuestServiceAction | readonly GuestServiceAction[] | null;
   sellPriceCopper?: number | null;
+  incomeBonusPercent?: number;
   selectedMealIsAlcoholic?: boolean;
   beverageName?: string;
   beverageId?: "water" | "standard_ale" | "honey_mead";
@@ -460,6 +466,7 @@ export default function DiningGuestArea({
   enabledService = null,
   enabledServicesForGuest,
   sellPriceCopper = null,
+  incomeBonusPercent = 0,
   selectedMealIsAlcoholic = false,
   beverageName = "Water",
   beverageId = "water",
@@ -580,6 +587,7 @@ export default function DiningGuestArea({
           onService={handleService}
           enabledService={guest.selected ? (enabledServicesForGuest?.(guest) ?? enabledService) : null}
           sellPriceCopper={sellPriceCopper}
+          incomeBonusPercent={incomeBonusPercent}
           selectedMealIsAlcoholic={selectedMealIsAlcoholic}
           beverageName={beverageName}
           beverageId={beverageId}

@@ -453,6 +453,7 @@ export type ItemCatalogEntry = {
  *   quest_item  — a progression item consumed by a quest or upgrade
  */
 export const ITEM_CATALOG: Record<string, ItemCatalogEntry> = {
+  mining_permit: { name: "Mining Permit", description: "Allows one visit to the mine. Consumed when entering; descending and resuming the same visit are free.", attributes: [ITEM_ATTRIBUTE.QUEST_ITEM] },
   bag1: { name: "Shoulder Bag", description: "A shoulder bag with 8 slots and room for up to 9 identical items per stack.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
   bag2: { name: "Backpack", description: "A roomy 3 × 4 upgrade for the Shoulder Bag.", attributes: [ITEM_ATTRIBUTE.STORAGE] },
   bag3: { name: "Big Backpack", description: "A spacious 4 × 5 backpack upgrade sold in the city.", attributes: [ITEM_ATTRIBUTE.STORAGE] },

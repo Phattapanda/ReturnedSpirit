@@ -101,12 +101,21 @@ export async function addCurrencyCopper(amount: number): Promise<number> {
   return saveCurrencyCopper(current + normalizeCopper(amount));
 }
 
-/** Add earned income and apply the active next-run income trait. */
-export async function addIncomeCopper(amount: number): Promise<number> {
+/** Final income preview, using exactly the same rounding as the payout. */
+export function incomeCopper(amount: number, bonusPercent: number): number {
+  return Math.ceil(normalizeCopper(amount) * (1 + bonusPercent / 100));
+}
+
+/** Preview income using the persisted run trait. */
+export async function previewIncomeCopper(amount: number): Promise<number> {
   const rawStats = await AsyncStorage.getItem(PLAYER_STATS_KEY);
   const bonusPercent = normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null).incomeBonusPercent;
-  const earned = Math.ceil(normalizeCopper(amount) * (1 + bonusPercent / 100));
-  return addCurrencyCopper(earned);
+  return incomeCopper(amount, bonusPercent);
+}
+
+/** Add earned income and apply the active next-run income trait. */
+export async function addIncomeCopper(amount: number): Promise<number> {
+  return addCurrencyCopper(await previewIncomeCopper(amount));
 }
 
 export async function canAffordCopper(cost: number): Promise<boolean> {

@@ -1,3 +1,5 @@
+import CalendarButton from "@/src/components/calendar-button";
+import { GARDEN_STORAGE_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
 import type { ViewInstance } from "react-native";
 import ItemGradeBadge from "@/src/components/item-grade-badge";
 import { consumeStoredWater, loadWaterStorage } from "@/src/game/water-storage";
@@ -65,7 +67,7 @@ import {
   type BagItem,
   type PlayerBagData,
 } from "@/src/game/item-system";
-import { addIncomeCopper } from "@/src/game/currency-system";
+import { addIncomeCopper, incomeCopper } from "@/src/game/currency-system";
 import { recordTavernService } from "@/src/game/tavern-quest-system";
 import {
   addGuestFavor,
@@ -1056,7 +1058,7 @@ export default function DiningScreen() {
           setServiceBusy(false);
           showPlayerThought(
             result.reason === "bag_locked" ? "I need my bag first." :
-            result.reason === "bag_full" ? "My bag is full." :
+            result.reason === "garden_full" ? GARDEN_STORAGE_FULL_MESSAGE : result.reason === "bag_full" ? "My bag is full." :
             result.reason === "offer_unavailable" ? "That offer is no longer available." :
             "I can't complete this exchange right now.",
           );
@@ -1270,7 +1272,7 @@ export default function DiningScreen() {
               await addIncomeCopper(OLD_FARMER_SELL_PRICE_COPPER);
               setServiceBusy(false);
               showServiceDialog(
-                { speaker: "Old Farmer", portrait: "old_farmer", text: '"Delicious. Here are 9 Copper."' },
+                { speaker: "Old Farmer", portrait: "old_farmer", text: '`Delicious. Here are ${incomeCopper(OLD_FARMER_SELL_PRICE_COPPER, playerStats.incomeBonusPercent)} Copper.`' },
                 "service_exchange",
               );
             },
@@ -1336,7 +1338,7 @@ export default function DiningScreen() {
         showPlayerThought(
           result.reason === "bag_locked"
             ? "I need my bag first."
-            : result.reason === "bag_full"
+            : result.reason === "garden_full" ? GARDEN_STORAGE_FULL_MESSAGE : result.reason === "bag_full"
               ? "My bag is full."
               : result.reason === "offer_unavailable"
                 ? "That offer is no longer available."
@@ -1625,9 +1627,7 @@ export default function DiningScreen() {
           <QuestBookButton gardenTargetRef={gardenNavButtonRef} bagTargetRef={bagButtonRef} onBagUpdated={setPlayerBag} />
           <View style={styles.rightHeaderColumn}>
             <View style={styles.rightHeader}>
-              <View style={styles.dayBadge}>
-                <Text style={styles.dayText}>{DAYS[dayIdx] ?? DAYS[0]}</Text>
-              </View>
+              <CalendarButton style={styles.dayBadge} textStyle={styles.dayText} label={DAYS[dayIdx] ?? DAYS[0]} />
               <TouchableOpacity style={styles.menuBtn} onPress={() => setShowMenu(true)} activeOpacity={0.8}>
                 <Ionicons name="menu" size={22} color="#F5E6C8" />
               </TouchableOpacity>
@@ -1758,6 +1758,7 @@ export default function DiningScreen() {
               sellPriceCopper={guestTutorialHasReached(tutorialStep, "service_complete")
                 ? selectedMealPrice
                 : OLD_FARMER_SELL_PRICE_COPPER}
+              incomeBonusPercent={playerStats.incomeBonusPercent}
               selectedMealIsAlcoholic={selectedMealIsAlcoholic}
               beverageName={tavernBeverage.name}
               beverageId={tavernBeverage.id}

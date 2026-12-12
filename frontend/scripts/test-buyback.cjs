@@ -61,5 +61,30 @@ function load(file) {
   await guests.saveGuestState({ ...guest, calendarDaySerial: guest.calendarDaySerial + 1 });
   assert.equal((await city.loadBuybackEntries()).length, 0);
   assert.equal((await city.buyBackItem(expired.id, 'city')).ok, false);
+  const { groupBuybackEntries } = load(path.join(root, 'src/game/buyback-groups.ts'));
+  const ore = { id: 'ore_iron', itemType: 'ore_iron', name: 'Iron Ore', quantity: 1 };
+  const day = (await guests.loadGuestState()).calendarDaySerial;
+  const ores = Array.from({ length: 7 }, (_, index) => ({ id: `ore-${index}`, seller: 'merchant', day, price: 44, item: { ...ore } }));
+  const grouped = groupBuybackEntries(ores);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].quantity, 7);
+  assert.equal(grouped[0].entry.price, 44);
+  const variants = [
+    { ...ores[0], id: 'grade', item: { ...ore, grade: 'A' } },
+    { ...ores[0], id: 'price', price: 45 },
+    { ...ores[0], id: 'seller', seller: 'city' },
+    { ...ores[0], id: 'durability', item: { ...ore, durability: 7 } },
+  ];
+  assert.equal(groupBuybackEntries([...ores, ...variants]).length, 5);
+  assert.equal(groupBuybackEntries([ores[0], { ...ores[1], item: { quantity: 1, name: 'Iron Ore', itemType: 'ore_iron', id: 'ore_iron' } }]).length, 1);
+  storage.set(city.BUYBACK_KEY, JSON.stringify(ores));
+  storage.set(items.PLAYER_BAG_KEY, JSON.stringify(emptyBag));
+  storage.set(currency.CURRENCY_KEY, '1000');
+  assert.equal((await city.buyBackItem(grouped[0].entry.id, 'merchant')).ok, true);
+  const remaining = groupBuybackEntries(await city.loadBuybackEntries('merchant'));
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].quantity, 6);
+  assert.equal(await currency.loadCurrencyCopper(), 956);
+  assert.equal(JSON.parse(storage.get(items.PLAYER_BAG_KEY)).slots.filter(Boolean)[0].quantity, 1);
   console.log('Buyback tests passed: seller separation, exact item, price, full bag, funds, duplicate taps, expiry.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

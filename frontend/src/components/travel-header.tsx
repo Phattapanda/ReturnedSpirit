@@ -1,3 +1,4 @@
+import CalendarButton from "@/src/components/calendar-button";
 import type { ViewInstance } from "react-native";
 import React, { useCallback, useRef, useState } from "react";
 import { Image, Modal, StyleSheet, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
@@ -32,6 +33,7 @@ type Props = {
   onLootTargetsChange?: (targets: TravelLootTargets) => void;
   refreshKey?: number;
   bagAttention?: boolean;
+  discardUnlocked?: boolean;
   supporterImage?: ImageSourcePropType;
   onSupporterPress?: () => void;
   onBagUpdated?: (bag: PlayerBagData) => void;
@@ -43,7 +45,7 @@ type Props = {
   onRecipeRead?: (ids: string[]) => void;
 };
 
-export default function TravelHeader({ locationName, showPortraitRow = false, onHeaderHeightChange, onPortraitBottomChange, onLootTargetsChange, refreshKey = 0, bagAttention = false, supporterImage, onSupporterPress, onBagUpdated, onStatsUpdated, externalUseItemIds, onUseItem, bagContext = "none", onBagTransferItem, onRecipeRead }: Props) {
+export default function TravelHeader({ locationName, showPortraitRow = false, onHeaderHeightChange, onPortraitBottomChange, onLootTargetsChange, refreshKey = 0, bagAttention = false, discardUnlocked = false, supporterImage, onSupporterPress, onBagUpdated, onStatsUpdated, externalUseItemIds, onUseItem, bagContext = "none", onBagTransferItem, onRecipeRead }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const canSave = ["/mail", "/outside-tavern", "/workshop"].includes(pathname);
@@ -154,7 +156,7 @@ export default function TravelHeader({ locationName, showPortraitRow = false, on
           <QuestBookButton size={42} bagTargetRef={bagTargetRef} onBagUpdated={(nextBag) => { setBag(nextBag); onBagUpdated?.(nextBag); }} />
           <View style={styles.rightHeaderColumn}>
             <View style={styles.rightHeader}>
-              <View style={styles.dayBadge}><Text style={styles.dayText}>{DAYS[dayIdx]}</Text></View>
+              <CalendarButton style={styles.dayBadge} textStyle={styles.dayText} label={DAYS[dayIdx]} />
               <TouchableOpacity style={styles.menuButton} onPress={() => setMenuOpen(true)} activeOpacity={0.8}>
                 <Ionicons name="menu" size={22} color="#F5E6C8" />
               </TouchableOpacity>
@@ -189,6 +191,7 @@ export default function TravelHeader({ locationName, showPortraitRow = false, on
         visible={bagOpen}
         context={bagContext}
         dayIdx={dayIdx}
+        discardUnlocked={discardUnlocked}
         onClose={() => setBagOpen(false)}
         onTransferItem={async (slotIdx, item) => { await onBagTransferItem?.(slotIdx, item); }}
         onBagUpdated={(nextBag) => { setBag(nextBag); onBagUpdated?.(nextBag); }}

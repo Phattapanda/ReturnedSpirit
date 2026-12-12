@@ -1,3 +1,4 @@
+import CalendarButton from "@/src/components/calendar-button";
 import type { ViewInstance } from "react-native";
 import React, { useState, useRef, useEffect } from "react";
 import { useManagedTimers } from "@/src/hooks/use-managed-timers";
@@ -1108,9 +1109,7 @@ export default function DormitoryScreen() {
           <QuestBookButton bagTargetRef={bagDropTargetRef} onBagUpdated={setPlayerBag} />
           <View style={styles.rightHeaderColumn}>
             <View style={styles.rightHeader}>
-              <View style={styles.dayBadge}>
-                <Text style={styles.dayText}>{DAYS[dayIdx]}</Text>
-              </View>
+              <CalendarButton style={styles.dayBadge} textStyle={styles.dayText} label={DAYS[dayIdx]} />
               <TouchableOpacity style={styles.menuBtn} onPress={() => setShowMenu(true)} activeOpacity={0.8}>
                 <Ionicons name="menu" size={22} color="#F5E6C8" />
               </TouchableOpacity>

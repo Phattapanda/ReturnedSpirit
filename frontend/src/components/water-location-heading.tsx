@@ -45,9 +45,9 @@ export default function WaterLocationHeading({ name, emptyPulse = 0 }: { name: s
     <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 6 }}>
       <View style={{ flex: 1 }} />
       <Text style={{ color: "#F0E8D5", fontSize: 15, fontFamily: "Oldenburg", letterSpacing: 1, textAlign: "center" }}>{name}</Text>
-      <View style={{ flex: 1, minWidth: 76, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingRight: 10 }} accessibilityLabel={`Water in Garden Storage: ${water.amount} liters`}>
+      <View style={{ flex: 1, minWidth: 96, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingRight: 10 }} accessibilityLabel={`Water in Garden Storage: ${water.amount} of ${water.capacity} liters`}>
         <Image source={require("../../assets/images/water.png")} style={{ width: 20, height: 22 }} contentFit="contain" />
-        <Animated.Text numberOfLines={1} style={{ flexShrink: 0, color: pulse.interpolate({ inputRange: [0, 1], outputRange: ["#FFFFFF", "#FF3030"] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) }], fontSize: 12, fontFamily: "Oldenburg", fontVariant: ["tabular-nums"] }}>{displayAmount}{"\u00A0L"}</Animated.Text>
+        <Animated.Text numberOfLines={1} style={{ flexShrink: 0, color: pulse.interpolate({ inputRange: [0, 1], outputRange: ["#FFFFFF", "#FF3030"] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) }], fontSize: 12, fontFamily: "Oldenburg", fontVariant: ["tabular-nums"] }}>{displayAmount}/{water.capacity}{"\u00A0L"}</Animated.Text>
       </View>
     </View>
   );

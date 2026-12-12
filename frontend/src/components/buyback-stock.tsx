@@ -3,6 +3,7 @@ import { View, TouchableOpacity, StyleSheet } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Text } from "@/src/i18n/localized-text";
 import CurrencyPrice from "./currency-price";
+import { groupBuybackEntries } from "@/src/game/buyback-groups";
 import { buyBackItem, loadBuybackEntries, type BuybackEntry, type BuybackSeller } from "@/src/game/city-system";
 
 export default function BuybackStock({ seller, onPurchased }: { seller: BuybackSeller; onPurchased: () => Promise<void> }) {
@@ -30,12 +31,12 @@ export default function BuybackStock({ seller, onPurchased }: { seller: BuybackS
   return <View style={styles.section}>
     <Text style={styles.title}>Buy Back</Text>
     <Text style={styles.note}>Available until the end of this game day. Full value +10%, rounded up.</Text>
-    {entries.map(entry => <View key={entry.id} style={styles.row}>
-      <View style={{ flex: 1 }}><Text style={styles.title}>{entry.item.name}{entry.item.grade ? ` [${entry.item.grade}]` : ""}</Text>
+    {groupBuybackEntries(entries).map(({ entry, quantity }) => <View key={entry.id} style={styles.row}>
+      <View style={{ flex: 1 }}><Text style={styles.title}>{quantity}× <Text>{entry.item.name}</Text>{entry.item.grade ? ` [${entry.item.grade}]` : ""}</Text>
         {entry.item.maxDurability != null && <Text style={styles.note}>{entry.item.durability}/{entry.item.maxDurability}</Text>}
       </View>
       <TouchableOpacity disabled={busy} style={[styles.button, busy && { opacity: 0.4 }]} onPress={() => { void buy(entry.id); }}>
-        <Text style={styles.title}>Buy Back</Text><CurrencyPrice totalCopper={entry.price} />
+        <Text style={styles.title}>Buy 1 for</Text><CurrencyPrice totalCopper={entry.price} />
       </TouchableOpacity>
     </View>)}
     {!!message && <Text style={styles.note}>{message}</Text>}

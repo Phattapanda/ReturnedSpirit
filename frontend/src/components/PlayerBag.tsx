@@ -68,6 +68,7 @@ type Props = {
   visible: boolean;
   context: BagContext;
   dayIdx?: number;
+  discardUnlocked?: boolean;
   onClose: () => void;
   onTransferItem: (slotIdx: number, item: BagItem) => void;
   onDiscardItem?: (slotIdx: number, item: BagItem) => void;
@@ -82,7 +83,7 @@ type Props = {
 };
 
 export default function PlayerBag({
-  bag, visible, context, dayIdx, onClose, onTransferItem, onDiscardItem, onShowThoughtBubble,
+  bag, visible, context, dayIdx, discardUnlocked = false, onClose, onTransferItem, onDiscardItem, onShowThoughtBubble,
   onBagUpdated, onStatsUpdated, onStaminaUpdated, onLifeUpdated, externalUseItemIds, onUseItem, onRecipeRead,
 }: Props) {
   const { setManagedTimeout: setTimeout } = useManagedTimers();
@@ -125,7 +126,7 @@ export default function PlayerBag({
 
   const displayBag = carrotBagOverride ?? bag;
   const DISCARD_LOCK_UNTIL = 3;
-  const discardLocked = dayIdx !== undefined && dayIdx <= DISCARD_LOCK_UNTIL;
+  const discardLocked = !discardUnlocked && dayIdx !== undefined && dayIdx <= DISCARD_LOCK_UNTIL;
 
   function closeBag() {
     onClose();

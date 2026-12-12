@@ -86,6 +86,7 @@ export type GardenPlotProps = {
   actionCosts?: { water: number; pullWeeds: number; fertilize: number };
   selectedFertilizerId?: string;
   fertilizerAvailable?: boolean;
+  fertilizerCount?: number;
 };
 
 type GardenInventoryItem = {
@@ -215,6 +216,7 @@ export default function GardenPlot(props: GardenPlotProps) {
     actionCosts = { water: 2, pullWeeds: 5, fertilize: 3 },
     selectedFertilizerId = "standard_fertilizer",
     fertilizerAvailable = true,
+    fertilizerCount = 0,
   } = props;
 
   const { refreshGarden, showPlayerThought } = useGardenRuntime();
@@ -648,6 +650,7 @@ export default function GardenPlot(props: GardenPlotProps) {
                 <ActionBtn
                   img={fertilizerImage}
                   label="Fertilize"
+                  labelCount={fertilizerCount}
                   cost={`-${actionCosts.fertilize}`}
                   done={effectiveData.fertilizedToday}
                   disabled={fertilizeDisabled}
@@ -708,6 +711,7 @@ export default function GardenPlot(props: GardenPlotProps) {
 type ActionBtnProps = {
   img: ImageSourcePropType;
   label: string;
+  labelCount?: number;
   cost: string;
   done: boolean;
   disabled: boolean;
@@ -716,7 +720,7 @@ type ActionBtnProps = {
   onPress: () => void;
 };
 
-function ActionBtn({ img, label, cost, done, disabled, locked, isHarvest, onPress }: ActionBtnProps) {
+function ActionBtn({ img, label, labelCount, cost, done, disabled, locked, isHarvest, onPress }: ActionBtnProps) {
   return (
     <TouchableOpacity
       style={[
@@ -731,7 +735,7 @@ function ActionBtn({ img, label, cost, done, disabled, locked, isHarvest, onPres
       activeOpacity={0.75}
     >
       <Image source={img} style={[styles.actionIcon, (disabled || locked) && styles.iconDimmed]} resizeMode="contain" resizeMethod="resize" />
-      <Text style={[styles.actionLabel, (disabled || locked) && styles.labelDimmed]}>{label}</Text>
+      <Text style={[styles.actionLabel, (disabled || locked) && styles.labelDimmed]}><Text>{label}</Text>{labelCount !== undefined ? ` (${labelCount})` : null}</Text>
       {cost ? <Text style={[styles.actionCost, (disabled || locked) && styles.labelDimmed]}>{cost} Stamina</Text> : null}
     </TouchableOpacity>
   );

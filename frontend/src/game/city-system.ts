@@ -1,5 +1,7 @@
+import { gardenItemCount, gardenStorageFits, GARDEN_STORAGE_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
+import { belongsInGardenStorage, normalizeSharedResources } from "@/src/game/tavern-return-storage";
 import { refreshMagicalPaintOffer } from "./magical-paint";
-import { COPPER_PER_SILVER } from "./currency-system";
+import { COPPER_PER_SILVER, incomeCopper, previewIncomeCopper } from "./currency-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { audioEngine } from "@/src/audio/audioEngine";
 
@@ -390,7 +392,7 @@ export async function completeAdventurerPromotionExam(): Promise<CityActionResul
   }
   await saveCityState(state);
   await addIncomeCopper(300);
-  return { ok: true, message: "Promotion Examination passed. Adventurer Rank G reached. 3 Silver Coins awarded." };
+  return { ok: true, message: `Promotion Examination passed. Adventurer Rank G reached. ${formatCurrencyAmount(await previewIncomeCopper(300))} awarded.` };
 }
 
 export function hasMerchantAptitudePouch(bag: PlayerBagData): boolean {
@@ -540,6 +542,13 @@ export async function buyCityItem(id: string, priceCopper: number, quantity = 1)
   }
   const item = createItem(id);
   item.quantity = Math.max(1, Math.floor(quantity));
+  if (belongsInGardenStorage(item)) {
+    const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+    const resources = normalizeSharedResources(await AsyncStorage.getItem("@shared:resources"));
+    const owned = gardenItemCount(inventory, id) + (resources[id as keyof typeof resources] ?? 0)
+      + gardenItemCount(bag.slots.filter((entry): entry is BagItem => entry !== null), id);
+    if (!gardenStorageFits(owned, item.quantity)) return { ok: false, message: GARDEN_STORAGE_FULL_MESSAGE };
+  }
   const plan = item.maxDurability === undefined || id === "torch" ? planAddToBag(item, bag) : planAddToNextFreeBagSlot(item, bag);
   const fits = "ok" in plan ? plan.ok : plan.canTransfer && plan.remainderQty === 0;
   if (!fits) return { ok: false, message: "My bag is full." };
@@ -571,6 +580,7 @@ export async function buyCityMarketItem(
     if (balance < priceCopper) return { ok: false, message: "I do not have enough coins." };
     const rawGardenInventory = await AsyncStorage.getItem(GARDEN_INVENTORY_KEY);
     const inventory = normalizeGardenInventory(rawGardenInventory);
+    if (!gardenStorageFits(gardenItemCount(inventory, id) + gardenItemCount(bag.slots.filter((entry): entry is BagItem => entry !== null), id), 1)) return { ok: false, message: GARDEN_STORAGE_FULL_MESSAGE };
     const existing = inventory.find((item) => item.id === id && item.itemType === "seed");
     if (existing) existing.quantity += 1;
     else inventory.push({ id, itemType: "seed", name: ITEM_CATALOG[id]?.name ?? id, quantity: 1 });
@@ -587,6 +597,13 @@ export async function buyCityMarketItem(
   const bag = await loadBag();
   if (!bag.unlocked) return { ok: false, message: "I need my bag first." };
   const item = createItem(id);
+  if (belongsInGardenStorage(item)) {
+    const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+    const resources = normalizeSharedResources(await AsyncStorage.getItem("@shared:resources"));
+    const owned = gardenItemCount(inventory, id) + (resources[id as keyof typeof resources] ?? 0)
+      + gardenItemCount(bag.slots.filter((entry): entry is BagItem => entry !== null), id);
+    if (!gardenStorageFits(owned, item.quantity)) return { ok: false, message: GARDEN_STORAGE_FULL_MESSAGE };
+  }
   const plan = item.maxDurability === undefined || id === "torch"
     ? planAddToBag(item, bag)
     : planAddToNextFreeBagSlot(item, bag);
@@ -690,7 +707,7 @@ export async function fulfillMerchantContract(id: MerchantContractId): Promise<C
   if (state.merchantReputation >= 51) state.merchantContractTierUnlocked = true;
   await AsyncStorage.multiSet([[PLAYER_BAG_KEY, JSON.stringify(nextBag)], [CITY_STATE_KEY, JSON.stringify(state)]]);
   await addIncomeCopper(definition.rewardCopper);
-  return { ok: true, message: `Contract fulfilled: ${formatCurrencyAmount(definition.rewardCopper)} and ${definition.reputation} Merchant Reputation awarded.` };
+  return { ok: true, message: `Contract fulfilled: ${formatCurrencyAmount(await previewIncomeCopper(definition.rewardCopper))} and ${definition.reputation} Merchant Reputation awarded.` };
 }
 
 export async function receiveTempleTreatment(): Promise<CityActionResult> {
@@ -792,14 +809,14 @@ async function sellItemWithBuyback(slot: number, seller: BuybackSeller): Promise
   const balance = await loadCurrencyCopper();
   const rawStats = await AsyncStorage.getItem(PLAYER_STATS_KEY);
   const bonus = normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null).incomeBonusPercent;
-  const earned = Math.ceil(price * (1 + bonus / 100));
+  const earned = incomeCopper(price, bonus);
   await AsyncStorage.multiSet([
     [PLAYER_BAG_KEY, JSON.stringify(next)],
     [BUYBACK_KEY, JSON.stringify([...entries, entry])],
     [CURRENCY_KEY, String(balance + earned)],
   ]);
   notifyCurrencyChanged(balance + earned);
-  return { ok: true, message: `Sold 1× ${item.name} for ${formatCurrencyAmount(price)}.` };
+  return { ok: true, message: `Sold 1× ${item.name} for ${formatCurrencyAmount(earned)}.` };
 }
 
 export async function repairCityItem(slot: number): Promise<CityActionResult> {
@@ -1118,7 +1135,7 @@ export async function turnInQuest(id: QuestId): Promise<CityActionResult> {
   state.guildReputation += def.reputation; state.quests[id] = { status: "completed", progress: quest.progress };
   await AsyncStorage.multiSet([[PLAYER_BAG_KEY, JSON.stringify(bag)], [CITY_STATE_KEY, JSON.stringify(state)]]);
   await Promise.all([addIncomeCopper(def.rewardCopper), addKarmaPoints(RANK_H_QUEST_KARMA_POINTS)]);
-  return { ok: true, message: `Quest complete: ${formatCurrencyAmount(def.rewardCopper)} and ${def.reputation} Guild Reputation awarded.` };
+  return { ok: true, message: `Quest complete: ${formatCurrencyAmount(await previewIncomeCopper(def.rewardCopper))} and ${def.reputation} Guild Reputation awarded.` };
 }
 
 export async function recordMonsterDefeat(monsterId: string): Promise<void> {

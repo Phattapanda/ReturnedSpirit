@@ -1,3 +1,4 @@
+import { gardenItemCount, gardenStorageFits } from "@/src/game/garden-storage-limits";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { addIncomeCopper } from "@/src/game/currency-system";
@@ -151,7 +152,7 @@ export function recordTavernService(kind: "food" | "water"): Promise<TavernQuest
 
 export type ClaimTavernQuestResult =
   | { ok: true; state: TavernQuestState; reward: "outfit_leather" | "recipe" | "potato_soup" | "potion" | "carrot_seed" | "copper" | "ale_upgrade" | "guest_rooms" | "fertilizer" | "guest_capacity"; playerBag?: ReturnType<typeof normalizePlayerBagData> }
-  | { ok: false; reason: "bag_full" | "not_ready"; state: TavernQuestState };
+  | { ok: false; reason: "garden_full" | "bag_full" | "not_ready"; state: TavernQuestState };
 
 export function claimTavernQuest(id: TavernQuestId): Promise<ClaimTavernQuestResult> {
   const task = writeQueue.then(() => claimTavernQuestNow(id));
@@ -232,6 +233,7 @@ async function claimTavernQuestNow(id: TavernQuestId): Promise<ClaimTavernQuestR
       return { ok: false, reason: "not_ready", state };
     }
     const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+    if (!gardenStorageFits(gardenItemCount(inventory, "standard_fertilizer"), 5)) return { ok: false, reason: "garden_full", state };
     const fertilizer = inventory.find((item) => item.id === "standard_fertilizer");
     if (fertilizer) fertilizer.quantity += 5;
     else inventory.push({ id: "standard_fertilizer", itemType: "fertilizer", name: "Standard Fertilizer", quantity: 5 });
@@ -262,6 +264,7 @@ async function claimTavernQuestNow(id: TavernQuestId): Promise<ClaimTavernQuestR
 
   if (id === "build_second_plot") {
     const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+    if (!gardenStorageFits(gardenItemCount(inventory, "seed_carrot"), 1)) return { ok: false, reason: "garden_full", state };
     const existing = inventory.find((item) => item.id === "seed_carrot");
     if (existing) existing.quantity += 1;
     else inventory.push({ id: "seed_carrot", itemType: "seed", name: "Carrot Seed", quantity: 1 });

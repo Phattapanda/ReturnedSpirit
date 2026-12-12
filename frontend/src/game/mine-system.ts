@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DEFAULT_BAG, ITEM_CATALOG, PLAYER_BAG_KEY, normalizePlayerBagData, planAddToBag, type BagItem } from "./item-system";
+import { DEFAULT_BAG, ITEM_CATALOG, PLAYER_BAG_KEY, normalizePlayerBagData, removeBagItem, planAddToBag, type BagItem } from "./item-system";
 
 export const MINE_KEY = "@game:mine:v1";
 export const MINE_SIZE = 5;
@@ -57,14 +57,22 @@ function decode(raw: string | null): MineState | null {
 async function load(): Promise<MineState> {
   const existing = decode(await AsyncStorage.getItem(MINE_KEY));
   if (existing?.active) return existing;
-  const state = createMineFloor();
-  await AsyncStorage.setItem(MINE_KEY, JSON.stringify(state));
-  return state;
+  throw new Error("You need to enter the mine with a Mining Permit first.");
 }
 export function loadActiveMine(): Promise<MineState | null> {
   return serialized(async () => { const state = decode(await AsyncStorage.getItem(MINE_KEY)); return state?.active ? state : null; });
 }
-export function enterMine(): Promise<MineState> { return serialized(load); }
+export function enterMine(): Promise<MineState> { return serialized(async () => {
+  const existing = decode(await AsyncStorage.getItem(MINE_KEY));
+  if (existing?.active) return existing;
+  const rawBag = await AsyncStorage.getItem(PLAYER_BAG_KEY);
+  const bag = normalizePlayerBagData(rawBag ? JSON.parse(rawBag) : DEFAULT_BAG);
+  const slot = bag.slots.findIndex(item => item?.id === "mining_permit" && item.quantity > 0);
+  if (slot < 0) throw new Error("You need a Mining Permit to enter the mine.");
+  const state = createMineFloor();
+  await AsyncStorage.multiSet([[MINE_KEY, JSON.stringify(state)], [PLAYER_BAG_KEY, JSON.stringify(removeBagItem(bag, slot, 1))]]);
+  return state;
+}); }
 
 /** Expected floor prevents queued taps from operating on the newly generated floor. */
 export function tapMineTile(index: number, expectedFloor: number): Promise<MineResult> {

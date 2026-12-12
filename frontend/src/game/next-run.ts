@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { CURRENCY_KEY, DEFAULT_CURRENCY_COPPER } from "@/src/game/currency-system";
 import { DEFAULT_PLAYER_STATS, PLAYER_STATS_KEY, normalizePlayerStats } from "@/src/game/player-stats";
-import { PROGRESSION_STATE_KEY } from "@/src/game/progression";
+import { PROGRESSION_STATE_KEY, loadProgressionState } from "@/src/game/progression";
 import { PLAYER_AVATAR_KEY } from "@/src/game/player-avatar";
 import { advanceToNextRun } from "@/src/game/run-system";
 import { deliverMailboxMessage, type MailReward } from "@/src/game/mailbox-system";
@@ -41,9 +41,10 @@ import {
  * Creates the clean runtime state for the following life while preserving
  * account/run progression and the traits carried into that run.
  */
-export type NextRunFreeItem = "stamina_potions" | "healing_potions" | "energy_potions" | "onion_bag" | "nails" | "paint" | "seeds";
+export type NextRunFreeItem = "stamina_potions" | "healing_potions" | "energy_potions" | "onion_bag" | "nails" | "paint" | "seeds" | "mining_permit";
 export type NextRunBonuses = {
   betterValues?: boolean;
+  extraFreeSupply?: boolean;
   incomeBonusPacks?: number;
   startingSilver?: number;
   growthPointPacks?: number;
@@ -52,7 +53,7 @@ export type NextRunBonuses = {
   freeItems?: NextRunFreeItem[];
 };
 
-const NEXT_RUN_FREE_ITEMS = new Set<NextRunFreeItem>(["stamina_potions", "healing_potions", "energy_potions", "onion_bag", "nails", "paint", "seeds"]);
+const NEXT_RUN_FREE_ITEMS = new Set<NextRunFreeItem>(["stamina_potions", "healing_potions", "energy_potions", "onion_bag", "nails", "paint", "seeds", "mining_permit"]);
 
 function normalizedCount(value: unknown): number {
   const parsed = Number(value);
@@ -62,6 +63,7 @@ function normalizedCount(value: unknown): number {
 export function normalizeNextRunBonuses(raw: NextRunBonuses | null | undefined): NextRunBonuses {
   return {
     betterValues: raw?.betterValues === true,
+    extraFreeSupply: raw?.extraFreeSupply === true,
     incomeBonusPacks: normalizedCount(raw?.incomeBonusPacks),
     startingSilver: normalizedCount(raw?.startingSilver),
     growthPointPacks: normalizedCount(raw?.growthPointPacks),
@@ -148,6 +150,7 @@ function rupertTutorialSkipEntries(): [string, string][] {
 }
 
 function nextRunPackageRewards(choice: NextRunFreeItem): MailReward[] {
+  if (choice === "mining_permit") return [{ type: "item", itemId: "mining_permit", quantity: 1 }];
   if (choice === "stamina_potions") return [{ type: "item", itemId: "potion_stamina_low_grade", quantity: 3 }];
   if (choice === "healing_potions") return [{ type: "item", itemId: "potion_healing_low_grade", quantity: 3 }];
   if (choice === "energy_potions") return [{ type: "item", itemId: "potion_energy_low_grade", quantity: 3 }];
@@ -163,6 +166,8 @@ function nextRunPackageRewards(choice: NextRunFreeItem): MailReward[] {
 
 export async function prepareNextRun(slotNumber: number, bonuses: NextRunBonuses = {}): Promise<{ playerName: string }> {
   bonuses = normalizeNextRunBonuses(bonuses);
+  const previousProgression = await loadProgressionState();
+  bonuses.freeItems = bonuses.freeItems?.slice(0, 1 + previousProgression.freeSupplyUpgrades);
   const [playerName, avatarId] = await Promise.all([
     AsyncStorage.getItem("@game:player_name"),
     AsyncStorage.getItem(PLAYER_AVATAR_KEY),
@@ -170,6 +175,7 @@ export async function prepareNextRun(slotNumber: number, bonuses: NextRunBonuses
 
   const preservedGuests: GuestId[] = bonuses.preserveFavor ? GUEST_PROFILES.map((guest) => guest.id) : [];
   const progression = await advanceToNextRun(slotNumber, preservedGuests);
+  progression.freeSupplyUpgrades = Math.min(5, previousProgression.freeSupplyUpgrades + (bonuses.extraFreeSupply ? 1 : 0));
   const nextGuestState = await loadGuestState();
   const rawAdvancedStats = await AsyncStorage.getItem(PLAYER_STATS_KEY);
   const advancedStats = normalizePlayerStats(rawAdvancedStats ? JSON.parse(rawAdvancedStats) : null);
@@ -179,7 +185,7 @@ export async function prepareNextRun(slotNumber: number, bonuses: NextRunBonuses
     runBaseUpgrades,
     maximumStamina: DEFAULT_PLAYER_STATS.maximumStamina + runBaseUpgrades * 10,
     maximumLife: DEFAULT_PLAYER_STATS.maximumLife + runBaseUpgrades * 5,
-    growthPoints: Math.max(0, Math.floor(bonuses.growthPointPacks ?? 0)) * 10,
+    growthPoints: Math.max(0, Math.floor(bonuses.growthPointPacks ?? 0)) * 20,
     incomeBonusPercent: Math.max(0, Math.floor(bonuses.incomeBonusPacks ?? 0)) * 10,
     statusEffects: advancedStats.statusEffects,
   };

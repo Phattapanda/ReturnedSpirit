@@ -1,3 +1,4 @@
+import { GARDEN_STORAGE_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Image, PanResponder, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -183,7 +184,7 @@ export default function MailScreen() {
       } else {
         setMailbox(result.state);
         setFeedback(
-          result.reason === "bag_full" ? "Your bag is full. The package remains claimable." :
+          result.reason === "garden_full" ? GARDEN_STORAGE_FULL_MESSAGE : result.reason === "bag_full" ? "Your bag is full. The package remains claimable." :
           result.reason === "bag_locked" ? "You need your bag before claiming this package." :
           result.reason === "already_claimed" ? "This package has already been claimed." :
           "This message is no longer available.",

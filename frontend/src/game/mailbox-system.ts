@@ -1,3 +1,4 @@
+import { gardenItemCount, gardenStorageFits } from "@/src/game/garden-storage-limits";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { GARDEN_INVENTORY_KEY, normalizeGardenInventory } from "@/src/game/tavern-return-storage";
 import { GARDEN_FERTILIZER_CONFIGS } from "@/src/game/garden-fertilizer-system";
@@ -395,7 +396,7 @@ function addRewardItem(bag: PlayerBagData, item: BagItem): AddRewardResult {
 
 export type ClaimMailResult =
   | { ok: true; state: MailboxState; playerBag: PlayerBagData }
-  | { ok: false; reason: "not_found" | "already_claimed" | "bag_locked" | "bag_full"; state: MailboxState };
+  | { ok: false; reason: "garden_full" | "not_found" | "already_claimed" | "bag_locked" | "bag_full"; state: MailboxState };
 
 /** Plan every reward first. Nothing is claimed or partly granted when an item cannot fit. */
 export async function claimMailboxMessage(messageId: string): Promise<ClaimMailResult> {
@@ -408,6 +409,7 @@ export async function claimMailboxMessage(messageId: string): Promise<ClaimMailR
     ? normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY))
     : null;
   if (gardenInventory) for (const reward of gardenRewards) {
+    if (!gardenStorageFits(gardenItemCount(gardenInventory, reward.itemId), reward.quantity)) return { ok: false, reason: "garden_full", state };
     const existing = gardenInventory.find((item) => item.id === reward.itemId && item.itemType === reward.itemType);
     if (existing) existing.quantity = Math.min(Number.MAX_SAFE_INTEGER, existing.quantity + reward.quantity);
     else gardenInventory.push({ id: reward.itemId, itemType: reward.itemType, name: ITEM_CATALOG[reward.itemId]?.name ?? reward.itemId, quantity: reward.quantity });
@@ -459,11 +461,10 @@ export async function claimMailboxMessage(messageId: string): Promise<ClaimMailR
     if (reward.type === "growth_points") nextStats = { ...nextStats, growthPoints: nextStats.growthPoints + reward.amount };
     if (reward.type === "karma_points") nextProgression = { ...nextProgression, karmaPoints: nextProgression.karmaPoints + reward.amount };
     if (reward.type === "shared_resource") {
+      if (!gardenStorageFits(nextResources[reward.resourceId], reward.quantity)) return { ok: false, reason: "garden_full", state };
       nextResources = {
         ...nextResources,
-        [reward.resourceId]: message.id.startsWith("supporter-return:")
-          ? nextResources[reward.resourceId] + reward.quantity
-          : Math.min(999, nextResources[reward.resourceId] + reward.quantity),
+        [reward.resourceId]: nextResources[reward.resourceId] + reward.quantity,
       };
     }
   }

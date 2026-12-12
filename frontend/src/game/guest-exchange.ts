@@ -1,3 +1,4 @@
+import { gardenItemCount, gardenStorageFits } from "@/src/game/garden-storage-limits";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
@@ -43,7 +44,7 @@ export type GuestExchangeResult =
     }
   | {
       ok: false;
-      reason: "offer_unavailable" | "bag_locked" | "bag_full" | "storage_error";
+      reason: "garden_full" | "offer_unavailable" | "bag_locked" | "bag_full" | "storage_error";
     };
 
 const MATERIAL_IDS = new Set<ResourceId>(["wood", "nails", "stone", "cloth", "paint"]);
@@ -164,10 +165,12 @@ export function completeGuestExchange(
       if (isGardenInventoryItem(item)) {
         destination = "garden_storage";
         const inventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
+        if (!gardenStorageFits(gardenItemCount(inventory, item.id), item.quantity)) return { ok: false, reason: "garden_full" };
         writes.push([GARDEN_INVENTORY_KEY, JSON.stringify(addToGardenInventory(inventory, item))]);
       } else if (isMaterialId(item.id)) {
         destination = "garden_storage";
         const resources = normalizeSharedResources(await AsyncStorage.getItem(SHARED_RESOURCES_KEY));
+        if (!gardenStorageFits(resources[item.id], item.quantity)) return { ok: false, reason: "garden_full" };
         writes.push([
           SHARED_RESOURCES_KEY,
           JSON.stringify({ ...resources, [item.id]: resources[item.id] + item.quantity }),

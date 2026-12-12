@@ -1,3 +1,4 @@
+import { gardenItemCount, gardenStorageFits } from "@/src/game/garden-storage-limits";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { loadCurrencyCopper, saveCurrencyCopper, spendCurrencyCopper } from "@/src/game/currency-system";
@@ -150,7 +151,7 @@ export async function prepareMerchantShop(): Promise<MerchantShopState> {
 
 export type MerchantPurchaseResult =
   | { ok: true; shop: MerchantShopState; bag: PlayerBagData; delivery: "bag" | "backpack_upgrade" | "kitchen" | "garden" | "materials" }
-  | { ok: false; reason: "sold_out" | "not_offered" | "already_owned" | "bag_locked" | "bag_full" | "kitchen_full" | "insufficient_copper" | "storage_error" };
+  | { ok: false; reason: "garden_full" | "sold_out" | "not_offered" | "already_owned" | "bag_locked" | "bag_full" | "kitchen_full" | "insufficient_copper" | "storage_error" };
 
 let purchaseQueue: Promise<void> = Promise.resolve();
 
@@ -225,6 +226,7 @@ export function purchaseMerchantItem(stockId: MerchantStockId): Promise<Merchant
         delivery = "kitchen";
       } else if (stockId.startsWith("seed_") || stockId === "standard_fertilizer") {
         const inventory = normalizeGardenInventory(rawGardenInventory);
+        if (!gardenStorageFits(gardenItemCount(inventory, stockId), 1)) return { ok: false, reason: "garden_full" };
         const itemType = stockId.startsWith("seed_") ? "seed" : "fertilizer";
         const existing = inventory.find((item) => item.id === stockId && item.itemType === itemType);
         if (existing) existing.quantity += 1;
@@ -233,6 +235,7 @@ export function purchaseMerchantItem(stockId: MerchantStockId): Promise<Merchant
         delivery = "garden";
       } else if (stockId === "nails" || stockId === "cloth" || stockId === "paint") {
         const resources = rawSharedResources ? JSON.parse(rawSharedResources) as Record<string, number> : {};
+        if (!gardenStorageFits(Number(resources[stockId]) || 0, 1)) return { ok: false, reason: "garden_full" };
         resources[stockId] = Math.max(0, Number(resources[stockId]) || 0) + 1;
         extraPairs.push([SHARED_RESOURCES_KEY, JSON.stringify(resources)]);
         delivery = "materials";

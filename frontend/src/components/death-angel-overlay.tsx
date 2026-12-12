@@ -1,3 +1,4 @@
+import { loadProgressionState } from "@/src/game/progression";
 import { getDeathAvatarSource } from "@/src/assets/death-avatar-assets";
 import React, { useEffect, useRef, useState } from "react";
 import { useEventListener } from "expo";
@@ -41,6 +42,7 @@ const FREE_ITEMS: { id: NextRunFreeItem; label: string }[] = [
   { id: "onion_bag", label: "1× Bag with 50 Onions" },
   { id: "nails", label: "10× Nails" },
   { id: "paint", label: "4× Paint" },
+  { id: "mining_permit", label: "One Mining Permit" },
   { id: "seeds", label: "3× Herb Seed, 3× Carrot Seed, 3× Potato Seed" },
 ];
 
@@ -53,8 +55,10 @@ const EMPTY_CART: NextRunBonuses = {
 
 export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, error, onRepeatFight, onKarmaTavernReturn, onStartNextRun }: Props) {
   const insets = useSafeAreaInsets();
-  const deathOpacity = useRef(new Animated.Value(1)).current;
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deathOpacity = useRef(new Animated.Value(0)).current;
+  const overlayOpacity = useRef(new Animated.Value(0)).current;
+  const videoShade = useRef(new Animated.Value(1)).current;
+  const [freeSupplyUpgrades, setFreeSupplyUpgrades] = useState(0);
   const phaseRef = useRef<DeathPhase>("death");
   const [phase, setPhaseState] = useState<DeathPhase>("death");
   const [avatarId, setAvatarId] = useState<PlayerAvatarId>(1);
@@ -96,11 +100,12 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
 
   useEffect(() => {
     if (!visible) {
-      if (timerRef.current) clearTimeout(timerRef.current);
       try { meetingPlayer.pause(); } catch {}
       try { rebirthPlayer.pause(); } catch {}
       setPhase("death");
-      deathOpacity.setValue(1);
+      deathOpacity.setValue(0);
+      overlayOpacity.setValue(0);
+      videoShade.setValue(1);
       setAvatarReady(false);
       setShowNewRun(false);
       setAvatarCommitted(false);
@@ -110,42 +115,55 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
     }
 
     let mounted = true;
-    void Promise.all([AsyncStorage.getItem(PLAYER_AVATAR_KEY), AsyncStorage.getItem(PLAYER_STATS_KEY)]).then(([rawAvatar, rawStats]) => {
+    let transition: Animated.CompositeAnimation | undefined;
+    void Promise.all([AsyncStorage.getItem(PLAYER_AVATAR_KEY), AsyncStorage.getItem(PLAYER_STATS_KEY), loadProgressionState()]).then(([rawAvatar, rawStats, progression]) => {
       if (!mounted) return;
       const stats = normalizePlayerStats(rawStats ? JSON.parse(rawStats) : null);
       setRunBaseUpgrades(stats.runBaseUpgrades);
+      setFreeSupplyUpgrades(progression.freeSupplyUpgrades);
       setAvatarLevel(stats.level);
       setAvatarId(normalizePlayerAvatarId(rawAvatar));
       setAvatarReady(true);
-      timerRef.current = setTimeout(() => {
-        Animated.timing(deathOpacity, { toValue: 0, duration: 650, useNativeDriver: true }).start(({ finished }) => {
-          if (!finished || !mounted) return;
-          setPhase("meeting_video");
-          meetingPlayer.currentTime = 0;
-          meetingPlayer.play();
-        });
-      }, 3000);
+      transition = Animated.sequence([
+        Animated.timing(overlayOpacity, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.delay(200),
+        Animated.timing(deathOpacity, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.delay(2200),
+        Animated.timing(deathOpacity, { toValue: 0, duration: 900, useNativeDriver: true }),
+        Animated.delay(250),
+      ]);
+      transition.start(({ finished }) => {
+        if (!finished || !mounted) return;
+        setPhase("meeting_video");
+        meetingPlayer.currentTime = 0;
+        meetingPlayer.play();
+        Animated.timing(videoShade, { toValue: 0, duration: 900, useNativeDriver: true }).start();
+      });
     });
     return () => {
       mounted = false;
-      if (timerRef.current) clearTimeout(timerRef.current);
+      transition?.stop();
+      overlayOpacity.stopAnimation();
+      deathOpacity.stopAnimation();
+      videoShade.stopAnimation();
     };
-  }, [deathOpacity, meetingPlayer, rebirthPlayer, visible]);
+  }, [deathOpacity, overlayOpacity, videoShade, meetingPlayer, rebirthPlayer, visible]);
 
   if (!visible) return null;
-  const cost = nextRunBonusCost(bonuses);
+  const cost = nextRunBonusCost(bonuses, freeSupplyUpgrades);
 
   function changeQuantity(key: "incomeBonusPacks" | "startingSilver" | "growthPointPacks", delta: number) {
     setBonuses((current) => ({ ...current, [key]: Math.max(0, Math.floor(current[key] ?? 0) + delta) }));
   }
 
-  function toggleSingle(key: "betterValues" | "preserveFavor" | "skipRupertTutorials") {
+  function toggleSingle(key: "betterValues" | "preserveFavor" | "skipRupertTutorials" | "extraFreeSupply") {
     setBonuses((current) => ({ ...current, [key]: !current[key] }));
   }
 
   function toggleFreeItem(id: NextRunFreeItem) {
     setBonuses((current) => {
       const selected = current.freeItems ?? [];
+      if (!selected.includes(id) && selected.length >= 1 + freeSupplyUpgrades) return current;
       return { ...current, freeItems: selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id] };
     });
   }
@@ -165,15 +183,16 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
     onStartNextRun(pendingBonuses, nextAvatarId);
   }
 
-  return <View style={styles.overlay}>
+  return <Animated.View style={[styles.overlay, { opacity: overlayOpacity }]}>
     {phase === "death" && avatarReady ? <Animated.View style={[styles.deathScene, { paddingTop: insets.top + 22, paddingBottom: insets.bottom + 22, opacity: deathOpacity }]}>
-      <Image source={getDeathAvatarSource(avatarId, avatarLevel)} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <Image source={getDeathAvatarSource(avatarId, avatarLevel)} style={styles.sceneMedia} resizeMode="contain" />
       <Text style={[styles.death, { position: "absolute", bottom: insets.bottom + 28, left: 14, right: 14, textShadowColor: "#000", textShadowRadius: 8 }]}>YOU DIED</Text>
     </Animated.View> : null}
 
     {phase === "meeting_video" || phase === "karma" ? <>
-      <Image source={MEETING_DEATH_BACKGROUND} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <Image source={MEETING_DEATH_BACKGROUND} style={styles.sceneMedia} resizeMode="contain" />
       {phase === "meeting_video" ? <VideoView player={meetingPlayer} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} /> : null}
+      {phase === "meeting_video" ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: videoShade }]} /> : null}
       {phase === "karma" ? <View style={styles.karmaShade} /> : null}
     </> : null}
 
@@ -205,13 +224,15 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
         />
         <CartRow label="+10% income next run" detail={`${Math.max(0, bonuses.incomeBonusPacks ?? 0) * 10}% selected`} cost="10 KP" quantity={bonuses.incomeBonusPacks ?? 0} onAdd={() => changeQuantity("incomeBonusPacks", 1)} onRemove={() => changeQuantity("incomeBonusPacks", -1)} />
         <CartRow label="Starting Silver" detail="1 Silver Coin per purchase" cost="3 KP" quantity={bonuses.startingSilver ?? 0} onAdd={() => changeQuantity("startingSilver", 1)} onRemove={() => changeQuantity("startingSilver", -1)} />
-        <CartRow label="10 Growth Points" detail="10 Growth Points per purchase" cost="3 KP" quantity={bonuses.growthPointPacks ?? 0} onAdd={() => changeQuantity("growthPointPacks", 1)} onRemove={() => changeQuantity("growthPointPacks", -1)} />
+        <CartRow label="20 Growth Points" detail="20 Growth Points per purchase" cost="3 KP" quantity={bonuses.growthPointPacks ?? 0} onAdd={() => changeQuantity("growthPointPacks", 1)} onRemove={() => changeQuantity("growthPointPacks", -1)} />
         <CartRow label="Keep Guest Favor" detail="Only applies to the next run" cost="20 KP" quantity={bonuses.preserveFavor ? 1 : 0} onAdd={() => toggleSingle("preserveFavor")} onRemove={() => toggleSingle("preserveFavor")} addDisabled={!!bonuses.preserveFavor} />
         <CartRow label="Skip Rupert’s Tutorial" detail="Unlock basic tavern features from Day 1" cost="2 KP" quantity={bonuses.skipRupertTutorials ? 1 : 0} onAdd={() => toggleSingle("skipRupertTutorials")} onRemove={() => toggleSingle("skipRupertTutorials")} addDisabled={!!bonuses.skipRupertTutorials} />
+        <CartRow label="Next time: Choose one more free supply (permanent)" detail={freeSupplyUpgrades >= 5 ? "Maximum reached" : "Applies from your next death. Maximum: 6 free supplies."} cost={freeSupplyUpgrades >= 5 ? "MAX" : (15 + freeSupplyUpgrades * 5) + " KP"} quantity={bonuses.extraFreeSupply ? 1 : 0} onAdd={() => toggleSingle("extraFreeSupply")} onRemove={() => toggleSingle("extraFreeSupply")} addDisabled={freeSupplyUpgrades >= 5 || !!bonuses.extraFreeSupply || cost + 15 + freeSupplyUpgrades * 5 > karmaPoints} />
         <Text style={styles.freeTitle}>Free one-time supplies</Text>
+        <Text style={styles.savedKarmaNote}>{bonuses.freeItems?.length ?? 0} / {1 + freeSupplyUpgrades}</Text>
         {FREE_ITEMS.map((item) => {
           const selected = bonuses.freeItems?.includes(item.id) ?? false;
-          return <CartRow key={item.id} label={item.label} detail="Delivered to the Courier’s Chest" cost="Free" quantity={selected ? 1 : 0} onAdd={() => toggleFreeItem(item.id)} onRemove={() => toggleFreeItem(item.id)} addDisabled={selected} />;
+          return <CartRow key={item.id} label={item.label} detail="Delivered to the Courier’s Chest" cost="Free" quantity={selected ? 1 : 0} onAdd={() => toggleFreeItem(item.id)} onRemove={() => toggleFreeItem(item.id)} addDisabled={selected || (bonuses.freeItems?.length ?? 0) >= 1 + freeSupplyUpgrades} />;
         })}
         <Text style={[styles.total, cost > karmaPoints && styles.totalInsufficient]}>Total: {cost} KP</Text>
         <Text style={styles.savedKarmaNote}>Unused Karma Points are saved and will not be lost.</Text>
@@ -234,7 +255,7 @@ export default function DeathAngelOverlay({ visible, karmaPoints, busy = false, 
       {busy || avatarCommitted ? <Text style={styles.preparing}>Preparing your next life…</Text> : null}
       {error ? <Text selectable style={styles.error}>{error}</Text> : null}
     </View> : null}
-  </View>;
+  </Animated.View>;
 }
 
 function CartRow({ label, detail, cost, quantity, onAdd, onRemove, addDisabled = false }: { label: string; detail: string; cost: string; quantity: number; onAdd: () => void; onRemove: () => void; addDisabled?: boolean }) {
@@ -250,6 +271,7 @@ function CartRow({ label, detail, cost, quantity, onAdd, onRemove, addDisabled =
 }
 
 const styles = StyleSheet.create({
+  sceneMedia: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   overlay: { ...StyleSheet.absoluteFill, zIndex: 4000, backgroundColor: "#000" },
   deathScene: { flex: 1, alignItems: "center", justifyContent: "flex-start", gap: 18, paddingHorizontal: 14, backgroundColor: "#000" },
   death: { color: "#B31414", fontSize: 42, fontWeight: "900", letterSpacing: 4, textAlign: "center" },

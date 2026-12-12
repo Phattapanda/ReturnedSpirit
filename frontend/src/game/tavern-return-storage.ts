@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { gardenItemCount, gardenStorageFits, gardenStorageRoom } from "@/src/game/garden-storage-limits";
 import { getGardenFertilizerConfig } from "@/src/game/garden-fertilizer-system";
 
 import {
@@ -145,8 +146,10 @@ export function planTavernReturnStorage(
   // Fold those entries into the visible shared Materials counts on the next return.
   for (const item of currentGardenInventory) {
     if (isCoreMaterialId(item.id)) {
-      sharedResources[item.id] += item.quantity;
-      storedQuantity += item.quantity;
+      const accepted = Math.min(item.quantity, gardenStorageRoom(sharedResources[item.id]));
+      sharedResources[item.id] += accepted;
+      storedQuantity += accepted;
+      if (accepted < item.quantity) gardenInventory.push({ ...item, quantity: item.quantity - accepted });
     } else {
       gardenInventory.push({ ...item });
     }
@@ -157,10 +160,15 @@ export function planTavernReturnStorage(
     const fertilizer = getGardenFertilizerConfig(item.id);
     if (!isCoreMaterialId(item.id) && !GARDEN_RETURN_SEED_IDS.has(item.id) && !fertilizer) return item;
 
-    if (isCoreMaterialId(item.id)) sharedResources[item.id] += item.quantity;
-    else addGardenItem(gardenInventory, { ...item, id: fertilizer?.id ?? item.id, itemType: fertilizer ? "fertilizer" : "seed" });
-    storedQuantity += item.quantity;
-    return null;
+    const id = fertilizer?.id ?? item.id;
+    const owned = isCoreMaterialId(id) ? sharedResources[id] : gardenItemCount(gardenInventory, id);
+    const accepted = Math.min(item.quantity, gardenStorageRoom(owned));
+    if (accepted > 0) {
+      if (isCoreMaterialId(id)) sharedResources[id] += accepted;
+      else addGardenItem(gardenInventory, { ...item, id, quantity: accepted, itemType: fertilizer ? "fertilizer" : "seed" });
+    }
+    storedQuantity += accepted;
+    return accepted < item.quantity ? { ...item, quantity: item.quantity - accepted } : null;
   });
 
   return {
@@ -205,6 +213,7 @@ export function storeItemDirectlyInGardenStorage(item: BagItem): Promise<boolean
 
     if (isCoreMaterialId(item.id)) {
       const sharedResources = normalizeSharedResources(await AsyncStorage.getItem(SHARED_RESOURCES_KEY));
+      if (!gardenStorageFits(sharedResources[item.id], item.quantity)) return false;
       sharedResources[item.id] = Math.min(
         Number.MAX_SAFE_INTEGER,
         sharedResources[item.id] + Math.max(0, Math.floor(item.quantity)),
@@ -215,6 +224,7 @@ export function storeItemDirectlyInGardenStorage(item: BagItem): Promise<boolean
 
     const gardenInventory = normalizeGardenInventory(await AsyncStorage.getItem(GARDEN_INVENTORY_KEY));
     const fertilizer = getGardenFertilizerConfig(item.id);
+    if (!gardenStorageFits(gardenItemCount(gardenInventory, fertilizer?.id ?? item.id), item.quantity)) return false;
     addGardenItem(gardenInventory, {
       ...item,
       id: fertilizer?.id ?? item.id,

@@ -1,3 +1,4 @@
+import { gardenItemCount, gardenStorageFits } from "@/src/game/garden-storage-limits";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
@@ -414,6 +415,7 @@ export async function grantFarmerCarrotSeedOnce(): Promise<PostGuestTutorialStat
     ];
   }
 
+  if (!gardenStorageFits(gardenItemCount(inventory, "seed_carrot"), 1)) return state;
   const carrotIndex = inventory.findIndex((item) => item?.id === "seed_carrot" && item.itemType === "seed");
   const nextInventory = inventory.map((item) => ({ ...item }));
   if (carrotIndex >= 0) {

@@ -19,7 +19,7 @@ import {
   getEquippedItem,
   rollPlayerPhysicalDamage,
 } from "@/src/game/equipment-system";
-import { addIncomeCopper } from "@/src/game/currency-system";
+import { addIncomeCopper, previewIncomeCopper } from "@/src/game/currency-system";
 import { expendScrollUse } from "@/src/game/scroll-system";
 import { ACCURACY_HIT_CHANCE_PER_POINT, DEFAULT_PLAYER_STATS, PLAYER_STATS_KEY, calcEffectiveStaminaCost, getActiveStaminaBuffReduction, getEffectiveEndurance, getEffectiveLuck, getEffectiveStrength, normalizePlayerStats, type PlayerStats } from "@/src/game/player-stats";
 import {
@@ -402,7 +402,7 @@ async function grantMonsterDefeatRewards(
   floor.carcassPending = floor.pendingLoot.length > 0;
   const growth = await grantMonsterGrowthPoints(monster.id);
   const parts: string[] = [`+${growth.amount} Growth Points.`];
-  if (copper) parts.push(`${copper} Copper was collected.`);
+  if (copper) parts.push(`${await previewIncomeCopper(copper)} Copper was collected.`);
   if (rewards.length) parts.push("Tap the loot to pack it away.");
   return { bag, message: parts.length ? ` ${parts.join(" ")}` : "", lootFlights: [] };
 }
@@ -537,7 +537,7 @@ export async function searchForestArea(): Promise<DungeonActionResult> {
   if (eventRoll < 85 && location.copper) {
     const amount = (location.copper[0] + Math.floor(Math.random() * (location.copper[1] - location.copper[0] + 1))) * findQuantity;
     await addIncomeCopper(amount);
-    message = `I found ${amount} Copper in the ${location.name}.`;
+    message = `I found ${await previewIncomeCopper(amount)} Copper in the ${location.name}.`;
   } else if (eventRoll < 85 && location.itemId) {
     const catalog = ITEM_CATALOG[location.itemId];
     const item: BagItem = { id: location.itemId, itemType: location.itemId, name: catalog?.name ?? location.itemId, quantity: findQuantity, attributes: catalog?.attributes ? [...catalog.attributes] : undefined };

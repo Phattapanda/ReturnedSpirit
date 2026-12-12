@@ -1,3 +1,5 @@
+import CalendarButton from "@/src/components/calendar-button";
+import { incomeCopper } from "@/src/game/currency-system";
 import GlossaryItemButton from "@/src/components/item-glossary";
 import { OWNED_ITEM_KEYS, ownedItemsFromWrite } from "@/src/game/item-glossary";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
@@ -354,8 +356,11 @@ const IMG = {
   garbage_bin:   require("../assets/images/garbage_bin.png"),
 };
 
-// Item image map for kitchen table items (non-soup items unpacked from bag)
+import { ITEM_IMAGES as SHARED_ITEM_IMAGES } from "@/src/assets/item-images";
+
+// Share inventory images so new items also appear on the table and in crates.
 const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
+  ...SHARED_ITEM_IMAGES,
   magical_paint: require("../assets/images/magical_paint.png"),
   recipe: require("../assets/images/recipe.png"),
   alchemy_recipe: require("../assets/images/alchemy_recipe.png"),
@@ -5106,7 +5111,7 @@ if (cur !== "IDLE") return; // Navigation was refreshed; leave active gameplay s
           </View>
           <View style={styles.rightHeaderColumn}>
             <View style={styles.rightHeader}>
-              <View style={styles.dayBadge}><Text style={styles.dayText}>{DAYS[dayIdx]}</Text></View>
+              <CalendarButton style={styles.dayBadge} textStyle={styles.dayText} label={DAYS[dayIdx]} />
               <TouchableOpacity
                 style={styles.menuRoundBtn}
                 onPress={() => setShowMenu(true)}
@@ -5824,8 +5829,8 @@ const blockedByTutorial = (tutActive && !(isDiningBtn && diningUnlocked)) || (ti
                     <Text style={styles.upgradeName}>{guestRoomState.roomLevel === 2 ? "Good Basic Room" : "Small Basic Room"}</Text>
                     {guestRoomState.upgradePhase === "building"
                       ? <Text style={styles.upgradeCost}>Under construction · Guests cannot stay in this room.</Text>
-                      : <Text style={styles.upgradeOwned}>Daily Income: {getGuestRoomDailyIncome(guestRoomState)} Copper Coins</Text>}
-                    <Text style={styles.upgradeOwned}>Stored Income: {getGuestRoomStoredIncome(guestRoomState)} Copper Coins</Text>
+                      : <Text style={styles.upgradeOwned}>Daily Income: {incomeCopper(getGuestRoomDailyIncome(guestRoomState), playerStats.incomeBonusPercent)} Copper Coins</Text>}
+                    <Text style={styles.upgradeOwned}>Stored Income: {incomeCopper(getGuestRoomStoredIncome(guestRoomState), playerStats.incomeBonusPercent)} Copper Coins</Text>
                     <Text style={styles.upgradeCost}>{guestRoomState.storedIncomeDays}/{GUEST_ROOM_MAX_STORED_DAYS} days stored</Text>
                   </View>
                   <TouchableOpacity

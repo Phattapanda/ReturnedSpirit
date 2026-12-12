@@ -6,12 +6,14 @@ export type ProgressionState = {
   version: 1;
   karmaPoints: number;
   runNumber: number;
+  freeSupplyUpgrades: number;
 };
 
 export const DEFAULT_PROGRESSION_STATE: ProgressionState = {
   version: 1,
   karmaPoints: 0,
   runNumber: 1,
+  freeSupplyUpgrades: 0,
 };
 
 function normalizeNonNegativeInteger(value: unknown, fallback: number): number {
@@ -25,6 +27,7 @@ export function normalizeProgressionState(raw: unknown): ProgressionState {
   return {
     version: 1,
     karmaPoints: normalizeNonNegativeInteger(candidate.karmaPoints, 0),
+    freeSupplyUpgrades: Math.min(5, normalizeNonNegativeInteger(candidate.freeSupplyUpgrades, 0)),
     runNumber: Math.max(1, normalizeNonNegativeInteger(candidate.runNumber, 1)),
   };
 }

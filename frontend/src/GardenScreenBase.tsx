@@ -1,3 +1,5 @@
+import CalendarButton from "@/src/components/calendar-button";
+import { GARDEN_STORAGE_ITEM_LIMIT, GARDEN_STORAGE_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
 import { notifyTavernQuestPrerequisitesChanged } from "@/src/game/tavern-quest-system";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useWaterStorage } from "@/src/hooks/use-water-storage";
@@ -1732,14 +1734,14 @@ setExploreUnlocked(exploreAvailable);
     if (woodLocked.current || actionLocked.current) return;
     const cost = calcEffectiveStaminaCost(5, getEffectiveEndurance(playerStats), getActiveStaminaBuffReduction(playerStats));
     if (staminaCurrent < cost) { showPlayerBubble('"Not enough stamina."'); return; }
-    if (sharedResources.wood >= 999) { showPlayerBubble('"Storage is full."'); return; }
+    if (sharedResources.wood >= GARDEN_STORAGE_ITEM_LIMIT) { showPlayerBubble(GARDEN_STORAGE_FULL_MESSAGE); return; }
 
     woodLocked.current = true;
     deductStamina(cost, `-${cost}`);
     triggerActionFlash(IMG.wood, "+1");
     audioManager.playSoundEffect('getwood', { maxDurationMs: 3000 });
 
-    const newRes = { ...sharedResources, wood: Math.min(sharedResources.wood + 1, 999) };
+    const newRes = { ...sharedResources, wood: Math.min(sharedResources.wood + 1, GARDEN_STORAGE_ITEM_LIMIT) };
     setSharedResources(newRes);
     await AsyncStorage.setItem(SHARED_RESOURCES_KEY, JSON.stringify(newRes));
     woodLocked.current = false;
@@ -1749,14 +1751,14 @@ setExploreUnlocked(exploreAvailable);
     if (stoneLocked.current || actionLocked.current) return;
     const cost = calcEffectiveStaminaCost(5, getEffectiveEndurance(playerStats), getActiveStaminaBuffReduction(playerStats));
     if (staminaCurrent < cost) { showPlayerBubble('"Not enough stamina."'); return; }
-    if (sharedResources.stone >= 999) { showPlayerBubble('"Storage is full."'); return; }
+    if (sharedResources.stone >= GARDEN_STORAGE_ITEM_LIMIT) { showPlayerBubble(GARDEN_STORAGE_FULL_MESSAGE); return; }
 
     stoneLocked.current = true;
     deductStamina(cost, `-${cost}`);
     triggerActionFlash(IMG.stone, "+1");
     audioManager.playSoundEffect('getstone', { maxDurationMs: 3000 });
 
-    const newRes = { ...sharedResources, stone: Math.min(sharedResources.stone + 1, 999) };
+    const newRes = { ...sharedResources, stone: Math.min(sharedResources.stone + 1, GARDEN_STORAGE_ITEM_LIMIT) };
     setSharedResources(newRes);
     await AsyncStorage.setItem(SHARED_RESOURCES_KEY, JSON.stringify(newRes));
     stoneLocked.current = false;
@@ -1998,9 +2000,10 @@ setExploreUnlocked(exploreAvailable);
   const waterCost      = calcEffectiveStaminaCost(2, getEffectiveEndurance(playerStats), temporaryStaminaReduction);
   const pullWeedsCost  = calcEffectiveStaminaCost(5, getEffectiveEndurance(playerStats), temporaryStaminaReduction);
   const selectedFertilizerConfig = getGardenFertilizerConfig(selectedFertilizer);
-  const selectedFertilizerAvailable = inventory.some(
-    (item) => item.itemType === "fertilizer" && item.id === selectedFertilizer && item.quantity > 0,
-  );
+  const selectedFertilizerCount = inventory.reduce((count, item) =>
+    item.itemType === "fertilizer" && item.id === selectedFertilizer
+      ? count + Math.max(0, item.quantity) : count, 0);
+  const selectedFertilizerAvailable = selectedFertilizerCount > 0;
   const fertilizeCost = calcEffectiveStaminaCost(
     selectedFertilizerConfig?.staminaCost ?? 3,
     getEffectiveEndurance(playerStats),
@@ -2165,7 +2168,7 @@ setExploreUnlocked(exploreAvailable);
           <QuestBookButton gardenTargetRef={questGardenTargetRef} bagTargetRef={bagIconViewRef} onBagUpdated={setPlayerBag} />
           <View style={styles.rightHeaderColumn}>
             <View style={styles.rightHeader}>
-              <View style={styles.dayBadge}><Text style={styles.dayText}>{DAYS[dayIdx]}</Text></View>
+              <CalendarButton style={styles.dayBadge} textStyle={styles.dayText} label={DAYS[dayIdx]} />
               <TouchableOpacity
                 style={styles.menuRoundBtn}
                 onPress={() => setShowMenu(true)}
@@ -2236,6 +2239,7 @@ setExploreUnlocked(exploreAvailable);
             attentionPulse={gts === "GARDEN_PLOT_INTERACTIVE" && !plotData.wateredToday}
             selectedFertilizerId={selectedFertilizer}
             fertilizerAvailable={selectedFertilizerAvailable}
+            fertilizerCount={selectedFertilizerCount}
             actionCosts={{ water: waterCost, pullWeeds: pullWeedsCost, fertilize: fertilizeCost }}
             onWater={handleWater}
             onPullWeeds={handlePullWeeds}
@@ -2266,6 +2270,7 @@ setExploreUnlocked(exploreAvailable);
                 interactive={false}
                 selectedFertilizerId={selectedFertilizer}
                 fertilizerAvailable={selectedFertilizerAvailable}
+                fertilizerCount={selectedFertilizerCount}
                 onWater={() => {}}
                 onPullWeeds={() => {}}
                 onFertilize={() => {}}

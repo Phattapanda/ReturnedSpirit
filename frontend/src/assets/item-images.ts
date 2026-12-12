@@ -50,6 +50,7 @@ export const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
   raw_wildflower_honey: require("../../assets/images/quest_item.png"),
   mead_yeast: require("../../assets/images/quest_item.png"),
   grown_cinnamon_stalks_cloves: require("../../assets/images/quest_item.png"),
+  mining_permit: require("../../assets/images/quest_item.png"),
   yeast_nutrients: require("../../assets/images/quest_item.png"),
   tomato: require("../../assets/images/tomato.png"),
   cucumber: require("../../assets/images/cucumber.png"),

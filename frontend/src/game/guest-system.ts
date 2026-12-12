@@ -84,6 +84,7 @@ export type GuestPreferenceDiscoveryResult =
 
 export type GuestState = {
   version: 4;
+  knownGuestIds: string[];
   /** Monotonic in-game day counter used to distinguish visits across week wraps. */
   calendarDaySerial: number;
   /** Current weekday in the game's existing MO=0 ... SU=6 format. */
@@ -371,6 +372,7 @@ export const GUEST_PROFILES: readonly GuestProfile[] = [
 
 export const DEFAULT_GUEST_STATE: GuestState = {
   version: 4,
+  knownGuestIds: [],
   calendarDaySerial: 0,
   calendarWeekday: 0,
   favors: {},
@@ -487,6 +489,7 @@ function normalizeGuestState(raw: unknown): GuestState {
 
   return {
     version: 4,
+    knownGuestIds: Array.isArray(candidate.knownGuestIds) ? [...new Set(candidate.knownGuestIds.filter(id => typeof id === "string"))] : [],
     calendarDaySerial: Math.max(0, Math.floor(Number(candidate.calendarDaySerial) || 0)),
     calendarWeekday: normalizeWeekday(Number(candidate.calendarWeekday) || 0),
     favors,
@@ -625,7 +628,7 @@ export function isGuestScheduled(
  * Fixes the guest roster for the whole day before served guests are removed.
  * This prevents lower-priority guests from moving into a slot later that day.
  */
-function scheduledGuestRoster(
+export function scheduledGuestRoster(
   state: GuestState,
   postGuestState: Awaited<ReturnType<typeof loadPostGuestTutorialState>>,
   dayIndex: number,
@@ -764,6 +767,10 @@ export async function prepareGuestsForDay(dayIndex: number): Promise<GuestVisitV
   let bagChanged = false;
 
   for (const profile of scheduled) {
+    if (!state.knownGuestIds.includes(profile.id)) {
+      state = { ...state, knownGuestIds: [...state.knownGuestIds, profile.id] };
+      changed = true;
+    }
     if (profile.usesFavor !== false && nextFavors[profile.id] === undefined) {
       nextFavors[profile.id] = clampFavor(profile.initialFavor);
       changed = true;

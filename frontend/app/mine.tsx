@@ -43,8 +43,8 @@ export default function MineScreen() {
   async function start() {
     if (lock.current) return;
     lock.current = true; setBusy(true);
-    try { setState(await enterMine()); setMessage("Tap the soil to dig. Each dig costs 1 Stamina."); }
-    catch { setMessage("Could not load the mine. Please reopen it."); }
+    try { setState(await enterMine()); setRefresh(value => value + 1); setMessage("Tap the soil to dig. Each dig costs 1 Stamina."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Could not load the mine. Please reopen it."); }
     finally { lock.current = false; setBusy(false); }
   }
   async function tap(index: number) {
@@ -67,13 +67,14 @@ export default function MineScreen() {
   const gridWidth = gridSize * cellSize + (gridSize - 1) * 6;
   const remaining = state?.tiles.filter(tile => tile.dug && !tile.collected && (tile.content !== "empty" && tile.content !== "shaft")).length ?? 0;
   return <View style={styles.root}>
-    <View pointerEvents={busy ? "none" : "auto"}><TravelHeader locationName="Mine" showPortraitRow refreshKey={refresh} /></View>
+    <View pointerEvents={busy ? "none" : "auto"}><TravelHeader locationName="Mine" showPortraitRow discardUnlocked refreshKey={refresh} /></View>
     <ScrollView scrollEnabled={!dragging} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       <Text style={styles.title}>Mine</Text>
       {state && <Text style={styles.depth}>{t("Floor")} {state.floor} / {MINE_MAX_FLOOR}</Text>}
       {!!message && <View style={styles.message}><Text accessibilityLiveRegion="polite" style={styles.messageText}>{message}</Text></View>}
       {loading ? <ActivityIndicator color="#e5c080" /> : !state ? <>
         <Text style={styles.title}>Mine Entrance</Text>
+        <Text style={styles.messageText}>Entry costs 1 Mining Permit. Resuming this visit and descending are free.</Text>
         <TouchableOpacity testID="mine-enter" style={styles.button} disabled={busy} onPress={() => { void start(); }}><Text style={styles.buttonText}>Enter the Mine</Text></TouchableOpacity>
         <TouchableOpacity style={styles.button} disabled={busy} onPress={() => router.canGoBack() ? router.back() : router.replace("/outside-tavern")}><Text style={styles.buttonText}>Go Back</Text></TouchableOpacity>
       </> : <MineViewport key={`${state.floor}-${viewportSize}`} viewportSize={viewportSize} gridWidth={gridWidth} margin={cellSize} onDragging={setDragging}><View style={[styles.grid, { width: gridWidth }]}>

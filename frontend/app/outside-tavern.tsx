@@ -1,3 +1,6 @@
+import { useIncomeBonus } from "@/src/hooks/use-income-bonus";
+import { incomeCopper } from "@/src/game/currency-system";
+import { GARDEN_STORAGE_FULL_MESSAGE, GARDEN_FIND_FULL_MESSAGE } from "@/src/game/garden-storage-limits";
 import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { Text } from "@/src/i18n/localized-text";
@@ -76,6 +79,7 @@ const COACHMAN_DESTINATIONS = [
 const WALK_DESTINATIONS = ["Next City", "Forest Entrance"] as const;
 
 export default function OutsideTavernScreen() {
+  const incomeBonus = useIncomeBonus();
   const {
     setManagedTimeout: setTimeout,
     clearManagedTimeout: clearTimeout,
@@ -288,7 +292,7 @@ export default function OutsideTavernScreen() {
       }
       return;
     }
-    showFloatingMessage(result.reason === "insufficient_copper" ? "I don't have enough Copper." : result.reason === "bag_locked" ? "I need my bag first." : result.reason === "bag_full" ? "My bag is full." : result.reason === "kitchen_full" ? "There is no free Kitchen slot for the crate." : result.reason === "already_owned" ? "I already own this upgrade." : result.reason === "sold_out" ? "That item is sold out." : "The purchase could not be completed.");
+    showFloatingMessage(result.reason === "garden_full" ? GARDEN_STORAGE_FULL_MESSAGE : result.reason === "insufficient_copper" ? "I don't have enough Copper." : result.reason === "bag_locked" ? "I need my bag first." : result.reason === "bag_full" ? "My bag is full." : result.reason === "kitchen_full" ? "There is no free Kitchen slot for the crate." : result.reason === "already_owned" ? "I already own this upgrade." : result.reason === "sold_out" ? "That item is sold out." : "The purchase could not be completed.");
   }
   async function receptionistTurnIn(id: QuestId) {
     const result = await turnInQuest(id);
@@ -411,7 +415,12 @@ export default function OutsideTavernScreen() {
         await addCurrencyCopper(find.quantity);
       } else if (item && sendToGardenStorage) {
         const stored = await storeItemDirectlyInGardenStorage(item);
-        if (!stored) throw new Error("Unexpected Garden Storage destination");
+        if (!stored) {
+          const [description, foundText = ""] = formatExploreAreaFind(find).split("\nFound: ");
+          showFloatingMessage(description + "\n" + foundText, GARDEN_FIND_FULL_MESSAGE);
+          setHeaderRefreshKey(value => value + 1);
+          return;
+        }
       } else if (updatedBag) {
         await AsyncStorage.setItem(PLAYER_BAG_KEY, JSON.stringify(updatedBag));
         setPlayerBag(updatedBag);
@@ -535,8 +544,8 @@ export default function OutsideTavernScreen() {
           return <View key={slot} style={styles.stockRow}>
             <View style={styles.stockText}><Text style={styles.stockName}>{item.quantity}× {item.name}</Text></View>
             <TouchableOpacity style={[styles.buyButton, (blocked || selling) && styles.disabled]} disabled={blocked || selling} onPress={() => { void sellToMerchant(slot); }}>
-              <Text style={styles.buyPrice}>Sell 1</Text>
-              <CurrencyPrice totalCopper={citySellPrice(item)} textStyle={styles.buyPrice} />
+              <Text style={styles.buyPrice}>Sell 1 for</Text>
+              <CurrencyPrice totalCopper={incomeCopper(citySellPrice(item), incomeBonus)} textStyle={styles.buyPrice} />
             </TouchableOpacity>
           </View>;
         })}
